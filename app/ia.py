@@ -1,0 +1,147 @@
+"""O "cérebro": olha a foto e escreve a legenda e as hashtags.
+
+Usa a API da Anthropic (Claude). A resposta vem num formato fixo (produto,
+legenda, hashtags), validado pelo Pydantic, então o resto do sistema não
+precisa ficar "adivinhando" o texto que a IA devolveu.
+"""
+
+import base64
+from typing import Protocol
+
+import anthropic
+from pydantic import BaseModel, Field
+
+from .banco import Loja
+from .config import MODELO_IA
+
+# Instruções fixas. Ficam iguais em todo pedido (isso ajuda o cache da API a baratear).
+INSTRUCOES = """Você é social media de pequenos comércios brasileiros (lojas de roupa, \
+manicures, maquiadoras, assistências de celular, salões, lanchonetes etc.).
+
+Você recebe a foto de um produto ou serviço e escreve a legenda de um post do Instagram.
+
+Regras:
+- Identifique com precisão o que aparece na foto (tipo de produto/serviço, cor, estilo, \
+detalhes que chamam atenção). Não invente características que não dá para ver.
+- Use as informações que o lojista escreveu (preço, tamanhos, promoção, condições). \
+Nunca invente preço, desconto, prazo ou estoque.
+- A legenda deve chamar atenção na primeira linha e terminar com uma chamada para ação \
+(ex.: chamar no direct/WhatsApp, passar na loja, agendar).
+- Português do Brasil, natural, como a própria loja falaria.
+- Siga o estilo da loja descrito no pedido. Se a loja pediu algo antes (ex.: sem emoji), \
+obedeça sempre.
+- Hashtags: entre 8 e 15, relevantes para o produto. Misture hashtags do nicho, algumas \
+mais populares e, se a cidade for informada, algumas locais (ex.: #modafeira para Feira de \
+Santana). Sem espaços nem acentos dentro da hashtag. Não repita hashtags.
+- Não coloque as hashtags dentro do campo da legenda."""
+
+
+class Legenda(BaseModel):
+    produto: str = Field(description="O que aparece na foto, em poucas palavras.")
+    legenda: str = Field(description="Texto do post, sem as hashtags.")
+    hashtags: list[str] = Field(description="Hashtags, cada uma começando com #.")
+
+
+class Gerador(Protocol):
+    """Qualquer coisa que gere legendas. Permite trocar a IA real por uma falsa nos testes."""
+
+    def gerar(
+        self,
+        imagem: bytes,
+        tipo_imagem: str,
+        loja: Loja,
+        estilo: str,
+        texto_do_lojista: str = "",
+        legenda_anterior: dict | None = None,
+        ajustes: list[str] | None = None,
+    ) -> dict: ...
+
+
+def _montar_pedido(loja, estilo, texto_do_lojista, legenda_anterior, ajustes) -> str:
+    linhas = [
+        "SOBRE A LOJA",
+        f"Nome: {loja.nome or 'não informado'}",
+        f"Ramo: {loja.ramo or 'não informado'}",
+        f"Cidade: {loja.cidade or 'não informada'}",
+        "",
+        "ESTILO DA LOJA",
+        estilo,
+        "",
+        "O QUE O LOJISTA ESCREVEU JUNTO COM A FOTO",
+        texto_do_lojista or "(nada)",
+    ]
+    if legenda_anterior:
+        linhas += [
+            "",
+            "LEGENDA QUE VOCÊ JÁ PROPÔS PARA ESTA FOTO",
+            legenda_anterior["legenda"],
+            " ".join(legenda_anterior["hashtags"]),
+        ]
+        if ajustes:
+            linhas += ["", "O LOJISTA PEDIU ESTES AJUSTES (aplique todos):"]
+            linhas += [f"- {a}" for a in ajustes]
+        else:
+            linhas += ["", "O lojista não gostou. Escreva uma legenda diferente, com outra abordagem."]
+    linhas += ["", "Escreva a legenda para a foto acima."]
+    return "\n".join(linhas)
+
+
+class GeradorClaude:
+    def __init__(self, cliente: anthropic.Anthropic | None = None, modelo: str = MODELO_IA):
+        # Sem argumentos, o cliente lê a chave da variável ANTHROPIC_API_KEY.
+        self.cliente = cliente or anthropic.Anthropic()
+        self.modelo = modelo
+
+    def gerar(
+        self,
+        imagem: bytes,
+        tipo_imagem: str,
+        loja: Loja,
+        estilo: str,
+        texto_do_lojista: str = "",
+        legenda_anterior: dict | None = None,
+        ajustes: list[str] | None = None,
+    ) -> dict:
+        pedido = _montar_pedido(loja, estilo, texto_do_lojista, legenda_anterior, ajustes)
+        resposta = self.cliente.beta.messages.parse(
+            model=self.modelo,
+            max_tokens=16000,
+            system=INSTRUCOES,
+            # Escrever legenda é uma tarefa simples: esforço baixo = mais rápido e mais barato.
+            output_config={"effort": "low"},
+            # Se o modelo principal recusar por engano, a própria API tenta outro modelo.
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+            output_format=Legenda,
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": tipo_imagem,
+                                "data": base64.standard_b64encode(imagem).decode("utf-8"),
+                            },
+                        },
+                        {"type": "text", "text": pedido},
+                    ],
+                }
+            ],
+        )
+        if resposta.stop_reason == "refusal" or resposta.parsed_output is None:
+            raise RuntimeError("A IA não conseguiu gerar uma legenda para essa imagem.")
+        legenda = resposta.parsed_output.model_dump()
+        legenda["hashtags"] = _limpar_hashtags(legenda["hashtags"])
+        return legenda
+
+
+def _limpar_hashtags(hashtags: list[str]) -> list[str]:
+    vistas, limpas = set(), []
+    for h in hashtags:
+        h = "#" + h.strip().lstrip("#").replace(" ", "")
+        if len(h) > 1 and h.lower() not in vistas:
+            vistas.add(h.lower())
+            limpas.append(h)
+    return limpas[:30]  # o Instagram aceita no máximo 30
