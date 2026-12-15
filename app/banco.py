@@ -35,7 +35,8 @@ class Banco:
     def __init__(self, caminho: str):
         if caminho != ":memory:":
             os.makedirs(os.path.dirname(caminho) or ".", exist_ok=True)
-        self.con = sqlite3.connect(caminho)
+        # check_same_thread=False: o WhatsApp entrega mensagens em outras threads.
+        self.con = sqlite3.connect(caminho, check_same_thread=False)
         self.con.row_factory = sqlite3.Row
         self._criar_tabelas()
 

@@ -1,0 +1,104 @@
+"""Liga o robô num WhatsApp de verdade (conexão NÃO oficial, só para testes).
+
+Na primeira vez aparece um QR Code no terminal: no celular, abra o WhatsApp >
+Aparelhos conectados > Conectar um aparelho, e escaneie. A sessão fica salva
+no arquivo whatsapp_sessao.db (não compartilhe esse arquivo com ninguém).
+
+Uso:
+  python whatsapp_teste.py            -> IA de verdade (precisa da chave no .env)
+  python whatsapp_teste.py --sem-ia   -> IA falsa, para testar de graça
+
+Quem pode falar com o robô:
+  - você mesmo, no chat "Você" (conversa consigo mesmo) do número conectado
+  - os números em NUMEROS_PERMITIDOS no .env
+Grupos, status e conversas com outras pessoas são ignorados.
+"""
+
+import logging
+import sys
+import threading
+
+from neonize.client import NewClient
+from neonize.events import ConnectedEv, MessageEv
+from neonize.utils.message import extract_text
+
+from app.banco import Banco
+from app.config import CAMINHO_BANCO, NUMEROS_PERMITIDOS
+from app.conversa import Conversa, Mensagem
+from app.publicador import PublicadorFake
+from app.whatsapp_nao_oficial import deve_responder, origem_do_evento, telefone_de
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+log = logging.getLogger("robo")
+
+if "--sem-ia" in sys.argv:
+    from simulador import GeradorFalso
+    gerador = GeradorFalso()
+else:
+    from app.ia import GeradorClaude
+    gerador = GeradorClaude()
+
+conversa = Conversa(Banco(CAMINHO_BANCO), gerador, PublicadorFake())
+cliente = NewClient("whatsapp_sessao.db")
+
+# Ids das mensagens que o próprio robô enviou. No chat "Você" elas voltam como
+# mensagens "minhas"; sem isso o robô responderia a si mesmo para sempre.
+enviadas_pelo_robo: set[str] = set()
+trava = threading.RLock()  # uma mensagem por vez, para a conversa não se embaralhar
+
+# Caractere invisível no fim de toda mensagem do robô: segunda proteção contra loop.
+MARCA_DO_ROBO = "\u2063"
+
+
+def enviar(chat, texto: str):
+    resposta = cliente.send_message(chat, texto + MARCA_DO_ROBO)
+    enviadas_pelo_robo.add(resposta.ID)
+
+
+@cliente.event(ConnectedEv)
+def ao_conectar(_: NewClient, __: ConnectedEv):
+    log.info("✅ Conectado! Mande uma foto no chat 'Você' ou de um número permitido.")
+
+
+@cliente.event(MessageEv)
+def ao_receber(_: NewClient, evento: MessageEv):
+    with trava:  # dentro da trava: garante que o id do envio já foi anotado
+        if evento.Info.ID in enviadas_pelo_robo:
+            return
+    if extract_text(evento.Message).endswith(MARCA_DO_ROBO):
+        return
+    origem = origem_do_evento(evento.Info.MessageSource)
+    if not deve_responder(origem, NUMEROS_PERMITIDOS):
+        return
+
+    msg = Mensagem(telefone=telefone_de(origem))
+    imagem = evento.Message.imageMessage
+    if imagem.ByteSize() > 0:
+        msg.imagem = cliente.download_any(evento.Message)
+        msg.tipo_imagem = (imagem.mimetype or "image/jpeg").split(";")[0]
+        msg.texto = imagem.caption
+    elif evento.Message.videoMessage.ByteSize() > 0:
+        enviar(evento.Info.MessageSource.Chat, "🎬 Vídeo ainda não é suportado. Por enquanto, mande uma foto.")
+        return
+    else:
+        msg.texto = extract_text(evento.Message)
+        if not msg.texto:
+            return  # figurinha, áudio, reação etc.
+
+    chat = evento.Info.MessageSource.Chat
+    log.info("Mensagem de %s: %s", msg.telefone, "[foto] " + msg.texto if msg.imagem else msg.texto)
+    with trava:
+        if msg.imagem:
+            enviar(chat, "⏳ Criando a legenda...")
+        try:
+            respostas = conversa.receber(msg)
+        except Exception:
+            log.exception("Erro ao processar a mensagem")
+            respostas = ["⚠️ Deu um erro aqui do meu lado. Tenta de novo?"]
+        for texto in respostas:
+            enviar(chat, texto)
+
+
+if __name__ == "__main__":
+    log.info("Conectando... se aparecer um QR Code, escaneie pelo WhatsApp (Aparelhos conectados).")
+    cliente.connect()

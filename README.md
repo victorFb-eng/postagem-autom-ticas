@@ -7,7 +7,8 @@ O lojista manda a foto do produto pelo WhatsApp. A IA reconhece o produto, escre
 | # | Etapa | Situação |
 |---|-------|----------|
 | 1 | Cérebro (IA) e simulador de chat | ✅ pronta |
-| 2 | WhatsApp oficial (Cloud API da Meta) | ⏳ |
+| 2a | WhatsApp de teste (não oficial, neonize/whatsmeow) | ✅ pronta |
+| 2b | WhatsApp oficial (Cloud API da Meta) | ⏳ |
 | 3 | Postagem no Instagram | ⏳ |
 | 4 | Aprendizado mais esperto (resumo do estilo de cada loja) | ⏳ |
 | 5 | Servidor 24h e várias lojas | ⏳ |
@@ -22,7 +23,9 @@ app/
   aprendizado.py  monta o "estilo da loja" a partir do que ela aprovou e pediu para mudar
   conversa.py     a conversa: cadastro, foto, aprovar, ajustar, outra, cancelar
   publicador.py   quem publica (por enquanto, um falso que salva na pasta saida/)
+  whatsapp_nao_oficial.py  regras do WhatsApp de teste: quem o robô responde
 simulador.py      um "WhatsApp" no terminal, para testar
+whatsapp_teste.py liga o robô num WhatsApp de verdade (conexão não oficial)
 tests/            testes automáticos (não gastam nada)
 ```
 
@@ -64,6 +67,31 @@ No simulador, mande uma foto assim:
 /foto fotos/vestido.jpg vestido floral R$ 89,90, P ao GG
 ```
 
+## WhatsApp de teste (não oficial)
+
+> ⚠️ Só para testes. O WhatsApp não permite robôs não oficiais e pode bloquear o número.
+> Para lojas de verdade, vamos usar a API oficial da Meta.
+
+Roda no seu computador e fica ligado enquanto o terminal estiver aberto.
+
+```bash
+python whatsapp_teste.py --sem-ia
+```
+
+1. Na primeira vez aparece um **QR Code** no terminal.
+2. No celular: WhatsApp > **Aparelhos conectados** > **Conectar um aparelho**, e escaneie.
+3. Abra o chat **"Você"** (a conversa consigo mesmo) e mande uma foto.
+
+Quem o robô responde:
+
+- **Você mesmo, no chat "Você"**: sempre.
+- **Números em `NUMEROS_PERMITIDOS`** no `.env` (ex.: um colega da loja): só esses.
+- **Todo o resto é ignorado**: grupos, status e suas conversas com clientes e amigos.
+
+A sessão fica salva em `whatsapp_sessao.db`. Esse arquivo funciona como estar logado na sua conta: não compartilhe e não envie para o GitHub (ele já está no `.gitignore`). Para desconectar, remova o aparelho em "Aparelhos conectados" no celular.
+
+Sem o `--sem-ia`, o robô usa a IA de verdade e precisa da chave no `.env`.
+
 Rodar os testes:
 
 ```bash
@@ -78,5 +106,5 @@ python -m pytest
 
 ## Limitações atuais
 
-- Só fotos. Vídeos entram depois (a ideia é tirar um quadro do vídeo para a IA analisar).
+- Só fotos. Se mandar vídeo, o robô avisa que ainda não suporta. Vídeos entram depois (a ideia é tirar um quadro do vídeo para a IA analisar).
 - O publicador ainda é falso: salva o post na pasta `saida/`.

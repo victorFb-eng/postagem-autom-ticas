@@ -5,3 +5,6 @@ __pycache__/
 dados/
 saida/
 .venv/
+
+# Sessão do WhatsApp (equivale a estar logado: nunca envie para o GitHub)
+whatsapp_sessao.db*
