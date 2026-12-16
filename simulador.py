@@ -17,7 +17,6 @@ import sys
 from app.banco import Banco
 from app.config import CAMINHO_BANCO
 from app.conversa import Conversa, Mensagem
-from app.publicador import PublicadorFake
 
 TELEFONE_TESTE = "5500000000000"
 
@@ -36,10 +35,10 @@ class GeradorFalso:
 
 
 def main():
-    from app.provedores import criar_gerador
+    from app.provedores import criar_gerador, criar_publicador
     gerador = criar_gerador(sem_ia="--sem-ia" in sys.argv)
 
-    conversa = Conversa(Banco(CAMINHO_BANCO), gerador, PublicadorFake())
+    conversa = Conversa(Banco(CAMINHO_BANCO), gerador, criar_publicador())
     print("=== Simulador de WhatsApp ===  (/foto caminho.jpg  |  /sair)\n")
 
     while True:

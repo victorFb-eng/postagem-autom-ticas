@@ -1,4 +1,4 @@
-"""Escolhe qual IA usar, de acordo com PROVEDOR_IA no .env."""
+"""Escolhe qual IA usar (PROVEDOR_IA) e onde postar (PUBLICADOR), de acordo com o .env."""
 
 import os
 
@@ -28,3 +28,22 @@ def criar_gerador(sem_ia: bool = False):
     raise RuntimeError(
         f"PROVEDOR_IA '{PROVEDOR_IA}' desconhecido. Use: anthropic, " + ", ".join(COMPATIVEIS)
     )
+
+
+def criar_publicador():
+    from . import config
+
+    if config.PUBLICADOR == "fake":
+        from .publicador import PublicadorFake
+        return PublicadorFake()
+
+    if config.PUBLICADOR == "instagram":
+        from .instagram import HospedagemImgBB, PublicadorInstagram
+        return PublicadorInstagram(
+            token=config.INSTAGRAM_TOKEN,
+            hospedagem=HospedagemImgBB(config.IMGBB_API_KEY),
+            usuario_id=config.INSTAGRAM_USUARIO_ID,
+            versao_api=config.INSTAGRAM_VERSAO_API,
+        )
+
+    raise RuntimeError(f"PUBLICADOR '{config.PUBLICADOR}' desconhecido. Use: fake ou instagram")

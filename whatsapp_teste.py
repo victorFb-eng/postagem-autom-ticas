@@ -25,8 +25,7 @@ from neonize.utils.message import extract_text
 from app.banco import Banco
 from app.config import CAMINHO_BANCO, NUMEROS_PERMITIDOS
 from app.conversa import Conversa, Mensagem
-from app.provedores import criar_gerador
-from app.publicador import PublicadorFake
+from app.provedores import criar_gerador, criar_publicador
 from app.whatsapp_nao_oficial import deve_responder, origem_do_evento, telefone_de
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -34,7 +33,7 @@ log = logging.getLogger("robo")
 
 gerador = criar_gerador(sem_ia="--sem-ia" in sys.argv)
 
-conversa = Conversa(Banco(CAMINHO_BANCO), gerador, PublicadorFake())
+conversa = Conversa(Banco(CAMINHO_BANCO), gerador, criar_publicador())
 cliente = NewClient("whatsapp_sessao.db")
 
 # Ids das mensagens que o próprio robô enviou. No chat "Você" elas voltam como

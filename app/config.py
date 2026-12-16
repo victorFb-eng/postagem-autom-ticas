@@ -17,3 +17,10 @@ CAMINHO_BANCO = os.getenv("CAMINHO_BANCO", "dados/banco.sqlite3")
 # Números que podem conversar com o robô no WhatsApp de teste (separados por vírgula).
 # O chat "Você" (conversa consigo mesmo) sempre funciona, mesmo sem nada aqui.
 NUMEROS_PERMITIDOS = [n.strip() for n in os.getenv("NUMEROS_PERMITIDOS", "").split(",") if n.strip()]
+
+# Onde postar: "fake" (salva na pasta saida/) ou "instagram".
+PUBLICADOR = os.getenv("PUBLICADOR", "fake").strip().lower()
+INSTAGRAM_TOKEN = os.getenv("INSTAGRAM_TOKEN", "").strip()
+INSTAGRAM_USUARIO_ID = os.getenv("INSTAGRAM_USUARIO_ID", "").strip()  # vazio = descobre sozinho
+INSTAGRAM_VERSAO_API = os.getenv("INSTAGRAM_VERSAO_API", "").strip()  # ex.: v25.0; vazio = padrão
+IMGBB_API_KEY = os.getenv("IMGBB_API_KEY", "").strip()

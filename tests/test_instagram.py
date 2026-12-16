@@ -1,0 +1,108 @@
+"""Testa a preparação da foto e a postagem, sem chamar o Instagram de verdade."""
+
+import io
+import json
+from urllib.parse import parse_qs
+
+import httpx
+import pytest
+from PIL import Image
+
+from app.imagem import preparar_para_instagram
+from app.instagram import ErroInstagram, HospedagemImgBB, PublicadorInstagram
+
+
+def foto(largura, altura, formato="PNG"):
+    saida = io.BytesIO()
+    Image.new("RGBA" if formato == "PNG" else "RGB", (largura, altura), "white").save(saida, formato)
+    return saida.getvalue()
+
+
+@pytest.mark.parametrize("tamanho, esperado", [
+    ((900, 1600), 4 / 5),      # foto de celular em pé: alarga até 4:5
+    ((3000, 1000), 1.91),      # panorâmica: aumenta a altura até 1,91:1
+    ((1080, 1080), 1.0),       # quadrada: fica como está
+])
+def test_preparar_ajusta_proporcao(tamanho, esperado):
+    resultado = Image.open(io.BytesIO(preparar_para_instagram(foto(*tamanho))))
+    assert resultado.format == "JPEG"
+    assert resultado.width <= 1440
+    assert abs(resultado.width / resultado.height - esperado) < 0.01
+
+
+class InstagramFalso:
+    """Responde como a API do Instagram e o ImgBB, e guarda o que recebeu."""
+
+    def __init__(self, status=("IN_PROGRESS", "FINISHED")):
+        self.chamadas = []
+        self.status = list(status)
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        url = request.url
+        self.chamadas.append((request.method, url.host, url.path, dict(url.params)))
+        if url.host == "api.imgbb.com":
+            assert "image" in parse_qs(request.content.decode())
+            return httpx.Response(200, json={"data": {"url": "https://i.ibb.co/foto.jpg"}})
+        if url.path.endswith("/me"):
+            return httpx.Response(200, json={"user_id": "17841", "username": "unicell.teste"})
+        if url.path.endswith("/media"):
+            return httpx.Response(200, json={"id": "conteiner1"})
+        if url.path.endswith("/conteiner1"):
+            return httpx.Response(200, json={"status_code": self.status.pop(0)})
+        if url.path.endswith("/media_publish"):
+            return httpx.Response(200, json={"id": "post1"})
+        if url.path.endswith("/post1"):
+            return httpx.Response(200, json={"permalink": "https://www.instagram.com/p/abc/"})
+        return httpx.Response(404, json={"error": {"message": "caminho inesperado"}})
+
+
+def montar(api, **kwargs):
+    http = httpx.Client(transport=httpx.MockTransport(api))
+    return PublicadorInstagram("TOKEN", HospedagemImgBB("CHAVE", http), http=http,
+                               espera_entre_checagens=0, **kwargs)
+
+
+def test_publicar_fluxo_completo(tmp_path):
+    caminho = tmp_path / "foto.png"
+    caminho.write_bytes(foto(900, 1600))
+    api = InstagramFalso()
+
+    link = montar(api).publicar(str(caminho), "Legenda #teste")
+
+    assert link == "https://www.instagram.com/p/abc/"
+    caminhos = [c[2] for c in api.chamadas]
+    assert caminhos == ["/me", "/1/upload", "/17841/media", "/conteiner1", "/conteiner1",
+                        "/17841/media_publish", "/post1"]
+    criar = api.chamadas[2][3]
+    assert criar["image_url"] == "https://i.ibb.co/foto.jpg"
+    assert criar["caption"] == "Legenda #teste"
+    assert criar["access_token"] == "TOKEN"
+    assert api.chamadas[5][3]["creation_id"] == "conteiner1"
+
+
+def test_versao_da_api_e_id_configurados():
+    api = InstagramFalso()
+    publicador = montar(api, usuario_id="999", versao_api="v25.0")
+    assert publicador.base == "https://graph.instagram.com/v25.0"
+    assert api.chamadas == []  # com o id no .env, nem precisa perguntar quem é
+
+
+def test_erro_do_instagram_vira_mensagem_clara(tmp_path):
+    def api(request):
+        return httpx.Response(400, json={"error": {"message": "Invalid OAuth access token"}})
+    with pytest.raises(ErroInstagram, match="Invalid OAuth access token"):
+        montar(api)
+
+
+def test_foto_com_erro_no_processamento(tmp_path):
+    caminho = tmp_path / "foto.jpg"
+    caminho.write_bytes(foto(1080, 1080, "JPEG"))
+    with pytest.raises(ErroInstagram, match="ERROR"):
+        montar(InstagramFalso(status=("ERROR",))).publicar(str(caminho), "x")
+
+
+def test_faltando_chaves():
+    with pytest.raises(ErroInstagram, match="INSTAGRAM_TOKEN"):
+        PublicadorInstagram("", None)
+    with pytest.raises(ErroInstagram, match="IMGBB"):
+        HospedagemImgBB("")

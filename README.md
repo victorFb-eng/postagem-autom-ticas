@@ -9,7 +9,7 @@ O lojista manda a foto do produto pelo WhatsApp. A IA reconhece o produto, escre
 | 1 | Cérebro (IA) e simulador de chat | ✅ pronta |
 | 2a | WhatsApp de teste (não oficial, neonize/whatsmeow) | ✅ pronta |
 | 2b | WhatsApp oficial (Cloud API da Meta) | ⏳ |
-| 3 | Postagem no Instagram | ⏳ |
+| 3 | Postagem no Instagram | 🧪 código pronto, falta testar com a conta |
 | 4 | Aprendizado mais esperto (resumo do estilo de cada loja) | ⏳ |
 | 5 | Servidor 24h e várias lojas | ⏳ |
 
@@ -24,10 +24,13 @@ app/
   provedores.py   escolhe qual IA usar (PROVEDOR_IA no .env)
   aprendizado.py  monta o "estilo da loja" a partir do que ela aprovou e pediu para mudar
   conversa.py     a conversa: cadastro, foto, aprovar, ajustar, outra, cancelar
-  publicador.py   quem publica (por enquanto, um falso que salva na pasta saida/)
+  publicador.py   publicador falso (salva na pasta saida/)
+  instagram.py    publicador de verdade: posta no Instagram
+  imagem.py       ajusta a foto para o Instagram (JPEG, proporção 4:5 a 1,91:1)
   whatsapp_nao_oficial.py  regras do WhatsApp de teste: quem o robô responde
 simulador.py      um "WhatsApp" no terminal, para testar
 whatsapp_teste.py liga o robô num WhatsApp de verdade (conexão não oficial)
+instagram_teste.py testa o token do Instagram, a prévia da foto e uma postagem
 listar_modelos.py mostra os modelos que sua chave do Groq/Grok pode usar
 tests/            testes automáticos (não gastam nada)
 ```
@@ -109,6 +112,26 @@ A sessão fica salva em `whatsapp_sessao.db`. Esse arquivo funciona como estar l
 
 Sem o `--sem-ia`, o robô usa a IA de verdade e precisa da chave no `.env`.
 
+## Instagram
+
+O robô posta quando você aprova (resposta **1**), se no `.env` estiver `PUBLICADOR=instagram`.
+
+O que precisa:
+
+1. Uma conta do Instagram **Profissional** (Criador ou Comercial). Para testes, use uma conta nova.
+2. Um app no painel de desenvolvedor da Meta (developers.facebook.com), com a API do Instagram, e um **token** dessa conta em `INSTAGRAM_TOKEN`. O token vale cerca de 60 dias.
+3. Uma chave grátis do **ImgBB** (api.imgbb.com) em `IMGBB_API_KEY`. A API do Instagram não recebe o arquivo, só um link público da foto. Então a foto fica hospedada no ImgBB e se apaga sozinha em 1 hora.
+
+Teste em partes, nesta ordem:
+
+```bash
+python instagram_teste.py
+python instagram_teste.py --previa fotos/foto1.png
+python instagram_teste.py --postar fotos/foto1.png "Teste do robô"
+```
+
+O primeiro só confere o token, o segundo mostra como a foto vai ficar (em `saida/previa.jpg`) e o terceiro posta de verdade.
+
 Rodar os testes:
 
 ```bash
@@ -124,4 +147,4 @@ python -m pytest
 ## Limitações atuais
 
 - Só fotos. Se mandar vídeo, o robô avisa que ainda não suporta. Vídeos entram depois (a ideia é tirar um quadro do vídeo para a IA analisar).
-- O publicador ainda é falso: salva o post na pasta `saida/`.
+- Instagram: só posts de uma foto (sem carrossel, Reels ou Stories), e uma conta só (a do token no `.env`).

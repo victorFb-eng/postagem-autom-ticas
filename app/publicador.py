@@ -1,8 +1,8 @@
 """Quem publica o post.
 
-Por enquanto só existe o PublicadorFake, que salva o post numa pasta em vez de
-postar. Na etapa 3 entra o PublicadorInstagram, com a mesma função `publicar`,
-e o resto do sistema não precisa mudar nada.
+O PublicadorFake salva o post numa pasta em vez de postar. O de verdade é o
+PublicadorInstagram (app/instagram.py), com a mesma função `publicar`.
+Qual dos dois é usado depende de PUBLICADOR no .env.
 """
 
 import os
