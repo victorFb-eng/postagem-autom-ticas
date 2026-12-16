@@ -25,18 +25,14 @@ from neonize.utils.message import extract_text
 from app.banco import Banco
 from app.config import CAMINHO_BANCO, NUMEROS_PERMITIDOS
 from app.conversa import Conversa, Mensagem
+from app.provedores import criar_gerador
 from app.publicador import PublicadorFake
 from app.whatsapp_nao_oficial import deve_responder, origem_do_evento, telefone_de
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 log = logging.getLogger("robo")
 
-if "--sem-ia" in sys.argv:
-    from simulador import GeradorFalso
-    gerador = GeradorFalso()
-else:
-    from app.ia import GeradorClaude
-    gerador = GeradorClaude()
+gerador = criar_gerador(sem_ia="--sem-ia" in sys.argv)
 
 conversa = Conversa(Banco(CAMINHO_BANCO), gerador, PublicadorFake())
 cliente = NewClient("whatsapp_sessao.db")

@@ -6,7 +6,7 @@ Você conversa com o robô como se fosse o WhatsApp:
   - digite  /sair  para fechar
 
 Uso:
-  python simulador.py              -> usa a IA de verdade (precisa da ANTHROPIC_API_KEY no .env)
+  python simulador.py              -> usa a IA de verdade (a configurada no .env)
   python simulador.py --sem-ia     -> usa uma IA falsa, só para testar o fluxo de graça
 """
 
@@ -36,11 +36,8 @@ class GeradorFalso:
 
 
 def main():
-    if "--sem-ia" in sys.argv:
-        gerador = GeradorFalso()
-    else:
-        from app.ia import GeradorClaude
-        gerador = GeradorClaude()
+    from app.provedores import criar_gerador
+    gerador = criar_gerador(sem_ia="--sem-ia" in sys.argv)
 
     conversa = Conversa(Banco(CAMINHO_BANCO), gerador, PublicadorFake())
     print("=== Simulador de WhatsApp ===  (/foto caminho.jpg  |  /sair)\n")

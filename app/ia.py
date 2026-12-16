@@ -87,10 +87,10 @@ def _montar_pedido(loja, estilo, texto_do_lojista, legenda_anterior, ajustes) ->
 
 
 class GeradorClaude:
-    def __init__(self, cliente: anthropic.Anthropic | None = None, modelo: str = MODELO_IA):
+    def __init__(self, cliente: anthropic.Anthropic | None = None, modelo: str = ""):
         # Sem argumentos, o cliente lê a chave da variável ANTHROPIC_API_KEY.
         self.cliente = cliente or anthropic.Anthropic()
-        self.modelo = modelo
+        self.modelo = modelo or MODELO_IA or "claude-opus-5-5"
 
     def gerar(
         self,

@@ -1,0 +1,56 @@
+"""Testa o gerador para Groq/Grok sem chamar a API de verdade."""
+
+import json
+
+import httpx
+import pytest
+from openai import OpenAI
+
+from app.banco import Loja
+from app.ia_compativel import GeradorCompativel, _ler_json
+
+LOJA = Loja(telefone="1", nome="Unicell", ramo="celulares", cidade="Rio Brilhante MS")
+
+
+def cliente_falso(respostas: list[str], enviados: list):
+    def api(request: httpx.Request) -> httpx.Response:
+        enviados.append(json.loads(request.content))
+        return httpx.Response(200, json={
+            "id": "x", "object": "chat.completion", "created": 0, "model": "m",
+            "choices": [{"index": 0, "finish_reason": "stop",
+                         "message": {"role": "assistant", "content": respostas.pop(0)}}],
+        })
+    return OpenAI(api_key="teste", base_url="https://exemplo/v1",
+                  http_client=httpx.Client(transport=httpx.MockTransport(api)))
+
+
+def test_gera_legenda_e_tenta_de_novo_se_vier_fora_do_formato():
+    enviados = []
+    ok = '```json\n{"produto": "iPhone branco", "legenda": "Chegou!", "hashtags": ["iphone", "#Apple"]}\n```'
+    gerador = GeradorCompativel("u", "k", "modelo-visao", cliente_falso(["não sei", ok], enviados))
+
+    legenda = gerador.gerar(b"img", "image/png", LOJA, "tom divertido", "R$ 3.000")
+
+    assert legenda == {"produto": "iPhone branco", "legenda": "Chegou!", "hashtags": ["#iphone", "#Apple"]}
+    assert len(enviados) == 2  # a primeira resposta veio errada
+    conteudo = enviados[0]["messages"][1]["content"]
+    assert conteudo[1]["image_url"]["url"].startswith("data:image/png;base64,")
+    assert "Rio Brilhante MS" in conteudo[0]["text"] and "R$ 3.000" in conteudo[0]["text"]
+    assert enviados[0]["model"] == "modelo-visao"
+
+
+def test_desiste_depois_de_duas_respostas_ruins():
+    gerador = GeradorCompativel("u", "k", "m", cliente_falso(["oi", "{quebrado"], []))
+    with pytest.raises(RuntimeError):
+        gerador.gerar(b"img", "image/jpeg", LOJA, "")
+
+
+def test_avisa_se_faltar_chave_ou_modelo():
+    with pytest.raises(RuntimeError, match="chave"):
+        GeradorCompativel("u", "", "m")
+    with pytest.raises(RuntimeError, match="listar_modelos"):
+        GeradorCompativel("u", "k", "")
+
+
+def test_ler_json_rejeita_campos_faltando():
+    assert _ler_json('{"produto": "x"}') is None

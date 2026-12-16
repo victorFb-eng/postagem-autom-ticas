@@ -20,12 +20,15 @@ app/
   config.py       lê as configurações do arquivo .env
   banco.py        banco de dados SQLite: lojas, conversas e histórico de legendas
   ia.py           manda a foto para a IA (Claude) e recebe produto, legenda e hashtags
+  ia_compativel.py o mesmo, para Groq e Grok (xAI)
+  provedores.py   escolhe qual IA usar (PROVEDOR_IA no .env)
   aprendizado.py  monta o "estilo da loja" a partir do que ela aprovou e pediu para mudar
   conversa.py     a conversa: cadastro, foto, aprovar, ajustar, outra, cancelar
   publicador.py   quem publica (por enquanto, um falso que salva na pasta saida/)
   whatsapp_nao_oficial.py  regras do WhatsApp de teste: quem o robô responde
 simulador.py      um "WhatsApp" no terminal, para testar
 whatsapp_teste.py liga o robô num WhatsApp de verdade (conexão não oficial)
+listar_modelos.py mostra os modelos que sua chave do Groq/Grok pode usar
 tests/            testes automáticos (não gastam nada)
 ```
 
@@ -55,7 +58,21 @@ Testar sem gastar nada (IA falsa):
 python simulador.py --sem-ia
 ```
 
-Testar com a IA de verdade: copie `.env.example` para `.env`, coloque sua chave em `ANTHROPIC_API_KEY` e rode:
+Testar com a IA de verdade: copie `.env.example` para `.env` e escolha a IA:
+
+| IA | `PROVEDOR_IA` | Chave | `MODELO_IA` |
+|----|---------------|-------|-------------|
+| Claude (Anthropic) | `anthropic` | `ANTHROPIC_API_KEY` | vazio = `claude-opus-5-5` |
+| Groq | `groq` | `GROQ_API_KEY` | um modelo com visão (veja abaixo) |
+| Grok (xAI) | `xai` | `XAI_API_KEY` | um modelo com visão (veja abaixo) |
+
+No Groq e no Grok, o modelo precisa aceitar **imagem** ("vision"). Para ver os modelos da sua chave:
+
+```bash
+python listar_modelos.py
+```
+
+Depois rode:
 
 ```bash
 python simulador.py
@@ -100,7 +117,7 @@ python -m pytest
 
 ## Custos (estimativa)
 
-- **IA**: cada legenda custa poucos centavos de real.
+- **IA**: no Claude, cada legenda custa poucos centavos de real. O Groq tem plano gratuito com limite de uso.
 - **WhatsApp (API oficial)**: as mensagens que o lojista manda são grátis, e as respostas do robô têm 1.000 grátis por mês por número. Depois disso, cerca de R$ 0,035 cada. Um número só atende várias lojas.
 - **Instagram**: grátis. A conta precisa ser Profissional (Criador ou Comercial).
 

@@ -6,7 +6,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-MODELO_IA = os.getenv("MODELO_IA", "claude-opus-5-5")
+# Qual IA usar: anthropic (Claude), groq ou xai (Grok).
+PROVEDOR_IA = os.getenv("PROVEDOR_IA", "anthropic").strip().lower()
+MODELO_IA = os.getenv("MODELO_IA", "").strip()
 CAMINHO_BANCO = os.getenv("CAMINHO_BANCO", "dados/banco.sqlite3")
 
 # Números que podem conversar com o robô no WhatsApp de teste (separados por vírgula).
