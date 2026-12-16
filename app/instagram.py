@@ -1,4 +1,9 @@
-"""Posta no Instagram (API do Instagram com login do Instagram).
+"""Posta no Instagram pela API oficial da Meta.
+
+Aceita os dois tipos de token que o painel da Meta gera:
+- token do Instagram (começa com "IG"): usa graph.instagram.com
+- token do Facebook / usuário do sistema (começa com "EAA", o do "login unificado"):
+  usa graph.facebook.com. O passo a passo da postagem é o mesmo nos dois.
 
 Como funciona:
 1. A foto é preparada (JPEG, proporção certa) em app/imagem.py.
@@ -50,10 +55,14 @@ class PublicadorInstagram:
         self.token = token
         self.hospedagem = hospedagem
         self.http = http or httpx.Client(timeout=60)
+        self.token_do_facebook = token.startswith("EAA")
+        host = "graph.facebook.com" if self.token_do_facebook else "graph.instagram.com"
         versao = versao_api.strip("/")
-        self.base = "https://graph.instagram.com" + (f"/{versao}" if versao else "")
+        self.base = f"https://{host}" + (f"/{versao}" if versao else "")
         self.espera = espera_entre_checagens
-        self.usuario_id = usuario_id or self.quem_sou_eu()["user_id"]
+        self.usuario_id = usuario_id
+        if not self.usuario_id:
+            self.usuario_id = self.quem_sou_eu()["user_id"]
 
     # ------------------------------------------------------------------
     def _chamar(self, metodo: str, caminho: str, **params) -> dict:
@@ -66,8 +75,24 @@ class PublicadorInstagram:
         return corpo
 
     def quem_sou_eu(self) -> dict:
-        """Confere o token e descobre o id e o @ da conta."""
-        return self._chamar("GET", "me", fields="user_id,username")
+        """Confere o token e descobre o id e o @ da conta: {"user_id": ..., "username": ...}."""
+        if not self.token_do_facebook:
+            return self._chamar("GET", "me", fields="user_id,username")
+
+        if self.usuario_id:
+            conta = self._chamar("GET", self.usuario_id, fields="id,username")
+            return {"user_id": conta["id"], "username": conta.get("username")}
+
+        # Token do Facebook: procura a conta do Instagram ligada às páginas do token.
+        paginas = self._chamar("GET", "me/accounts", fields="instagram_business_account{id,username}")
+        for pagina in paginas.get("data", []):
+            conta = pagina.get("instagram_business_account")
+            if conta:
+                return {"user_id": conta["id"], "username": conta.get("username")}
+        raise ErroInstagram(
+            "O token funciona, mas não achei sozinho a conta do Instagram. Coloque o ID da conta"
+            " em INSTAGRAM_USUARIO_ID no .env (ele aparece no painel da Meta, junto da conta)."
+        )
 
     def publicar(self, imagem_caminho: str, texto: str) -> str:
         with open(imagem_caminho, "rb") as f:

@@ -106,3 +106,46 @@ def test_faltando_chaves():
         PublicadorInstagram("", None)
     with pytest.raises(ErroInstagram, match="IMGBB"):
         HospedagemImgBB("")
+
+
+class FacebookFalso(InstagramFalso):
+    """Como a API responde a um token do Facebook (EAA...)."""
+
+    def __init__(self, paginas):
+        super().__init__()
+        self.paginas = paginas
+
+    def __call__(self, request):
+        url = request.url
+        assert url.host in ("graph.facebook.com", "api.imgbb.com")
+        if url.path.endswith("/me/accounts"):
+            self.chamadas.append((request.method, url.host, url.path, dict(url.params)))
+            return httpx.Response(200, json={"data": self.paginas})
+        if url.path.endswith("/555"):
+            self.chamadas.append((request.method, url.host, url.path, dict(url.params)))
+            return httpx.Response(200, json={"id": "555", "username": "unicell.teste"})
+        return super().__call__(request)
+
+
+def test_token_do_facebook_acha_a_conta_pelas_paginas():
+    api = FacebookFalso([{"id": "pg1"}, {"id": "pg2", "instagram_business_account": {"id": "777", "username": "u"}}])
+    publicador = PublicadorInstagram("EAAtoken", None, http=httpx.Client(transport=httpx.MockTransport(api)))
+    assert publicador.base == "https://graph.facebook.com"
+    assert publicador.usuario_id == "777"
+
+
+def test_token_do_facebook_sem_pagina_pede_o_id():
+    api = FacebookFalso([])
+    with pytest.raises(ErroInstagram, match="INSTAGRAM_USUARIO_ID"):
+        PublicadorInstagram("EAAtoken", None, http=httpx.Client(transport=httpx.MockTransport(api)))
+
+
+def test_token_do_facebook_com_id_no_env_posta(tmp_path):
+    caminho = tmp_path / "foto.jpg"
+    caminho.write_bytes(foto(1080, 1350, "JPEG"))
+    api = FacebookFalso([])
+    http = httpx.Client(transport=httpx.MockTransport(api))
+    publicador = PublicadorInstagram("EAAtoken", HospedagemImgBB("CHAVE", http), usuario_id="555",
+                                     http=http, espera_entre_checagens=0)
+    assert publicador.quem_sou_eu() == {"user_id": "555", "username": "unicell.teste"}
+    assert publicador.publicar(str(caminho), "oi") == "https://www.instagram.com/p/abc/"
