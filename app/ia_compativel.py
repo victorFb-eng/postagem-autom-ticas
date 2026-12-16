@@ -12,6 +12,7 @@ from openai import OpenAI
 from pydantic import ValidationError
 
 from .banco import Loja
+from .config import MAX_TOKENS_IA
 from .ia import INSTRUCOES, Legenda, _limpar_hashtags, _montar_pedido
 
 FORMATO_JSON = """
@@ -55,7 +56,7 @@ class GeradorCompativel:
         # Modelos menores às vezes erram o formato: tenta duas vezes antes de desistir.
         for _ in range(2):
             resposta = self.cliente.chat.completions.create(
-                model=self.modelo, messages=mensagens, max_tokens=2000,
+                model=self.modelo, messages=mensagens, max_tokens=MAX_TOKENS_IA,
             )
             texto = resposta.choices[0].message.content or ""
             legenda = _ler_json(texto)
@@ -67,6 +68,8 @@ class GeradorCompativel:
 
 def _ler_json(texto: str) -> dict | None:
     """Acha o JSON na resposta (mesmo se vier com texto ou ```json em volta)."""
+    # Alguns modelos "pensam em voz alta" dentro de <think>...</think> antes de responder.
+    texto = re.sub(r"<think>.*?</think>", "", texto, flags=re.DOTALL)
     achado = re.search(r"\{.*\}", texto, re.DOTALL)
     if not achado:
         return None

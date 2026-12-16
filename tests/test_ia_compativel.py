@@ -37,6 +37,7 @@ def test_gera_legenda_e_tenta_de_novo_se_vier_fora_do_formato():
     assert conteudo[1]["image_url"]["url"].startswith("data:image/png;base64,")
     assert "Rio Brilhante MS" in conteudo[0]["text"] and "R$ 3.000" in conteudo[0]["text"]
     assert enviados[0]["model"] == "modelo-visao"
+    assert enviados[0]["max_tokens"] == 800
 
 
 def test_desiste_depois_de_duas_respostas_ruins():
@@ -50,6 +51,11 @@ def test_avisa_se_faltar_chave_ou_modelo():
         GeradorCompativel("u", "", "m")
     with pytest.raises(RuntimeError, match="listar_modelos"):
         GeradorCompativel("u", "k", "")
+
+
+def test_ler_json_ignora_pensamento():
+    texto = '<think>vou usar {chaves} aqui</think>{"produto": "a", "legenda": "b", "hashtags": ["#c"]}'
+    assert _ler_json(texto)["produto"] == "a"
 
 
 def test_ler_json_rejeita_campos_faltando():
