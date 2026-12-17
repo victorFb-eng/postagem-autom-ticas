@@ -2,6 +2,8 @@
 
 O lojista manda a foto do produto pelo WhatsApp. A IA reconhece o produto, escreve a legenda e as hashtags, espera a aprovação e posta no Instagram. Com o tempo, o sistema aprende o estilo de cada loja.
 
+Para entender a lógica, as decisões e os passos de cada etapa, leia o [DIARIO.md](DIARIO.md).
+
 ## Etapas
 
 | # | Etapa | Situação |

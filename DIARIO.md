@@ -1,0 +1,218 @@
+# Diário do projeto
+
+Este arquivo conta **como o sistema foi construído, em que ordem e por quê**. O `README.md` diz como usar; aqui fica a lógica por trás de cada decisão e os problemas que apareceram no caminho. Leia junto com o código: cada seção diz quais arquivos abrir.
+
+---
+
+## A ideia
+
+Muitas lojas pequenas quase não postam no Instagram por falta de tempo ou de alguém de marketing. O sistema resolve isso assim:
+
+1. O lojista manda **só a foto** no WhatsApp (pode escrever o preço junto).
+2. Uma IA olha a foto, entende o que é e escreve **legenda e hashtags**.
+3. O lojista **aprova, pede ajuste ou pede outra**.
+4. Aprovado, o sistema **posta no Instagram** sozinho.
+5. Com o tempo, ele **aprende o estilo** da loja (com ou sem emoji, sério ou divertido...).
+
+---
+
+## A regra de ouro da arquitetura: separar as "pontas" do "miolo"
+
+O sistema tem um **miolo** (a conversa e a lógica) e **pontas** (por onde a mensagem chega e para onde o post vai). As pontas mudam muito: hoje é o WhatsApp não oficial, amanhã o oficial; hoje é uma IA, amanhã outra. O miolo não deveria mudar por causa disso.
+
+Por isso o código conversa com as pontas por **interfaces**, que em Python aparecem como `Protocol`:
+
+- `Gerador` (em `app/ia.py`): qualquer coisa que tenha o método `gerar(...)` e devolva `{produto, legenda, hashtags}`.
+- `Publicador` (em `app/publicador.py`): qualquer coisa que tenha `publicar(imagem, texto)` e devolva um link.
+
+A `Conversa` (o miolo) só conhece essas interfaces. Ela não sabe se a IA é o Claude, o Groq ou uma IA falsa, nem se o post vai para o Instagram ou para uma pasta. **Foi isso que permitiu trocar de IA e ligar o Instagram sem mexer na conversa.**
+
+Quem decide qual peça usar é o `app/provedores.py`, lendo o `.env`.
+
+---
+
+## O caminho de uma foto, do começo ao fim
+
+```
+WhatsApp ──> whatsapp_teste.py ──> Conversa.receber()  (app/conversa.py)
+                                        │
+                                        ├─> montar_estilo()   (app/aprendizado.py)  lê o histórico da loja
+                                        ├─> gerador.gerar()   (app/ia.py ou app/ia_compativel.py)
+                                        │        devolve {produto, legenda, hashtags}
+                                        └─> devolve as respostas (prévia + menu)
+                                                 │
+lojista responde "1" ──> Conversa ──> publicador.publicar()  (app/instagram.py)
+                                        └─> imagem.py ajusta a foto ─> ImgBB ─> Instagram
+```
+
+---
+
+## Etapa 1: o miolo e o simulador
+
+**Arquivos:** `app/conversa.py`, `app/banco.py`, `app/ia.py`, `app/aprendizado.py`, `app/publicador.py`, `simulador.py`
+
+### A conversa é uma "máquina de estados"
+
+Cada loja está sempre em uma **etapa**, guardada no banco:
+
+```
+cadastro_nome → cadastro_ramo → cadastro_cidade     (só na primeira vez)
+aguardando_foto → aguardando_aprovacao → (posta) → aguardando_foto
+```
+
+A mesma mensagem significa coisas diferentes dependendo da etapa. Um "1" em `aguardando_aprovacao` quer dizer "aprovar"; em `aguardando_foto` não quer dizer nada. Por isso `Conversa.receber()` sempre começa lendo **quem é a loja** e **em que etapa ela está**.
+
+Qualquer texto que não seja um comando conhecido, durante a aprovação, é tratado como **pedido de ajuste**. Assim o lojista pode escrever natural ("tira o emoji") em vez de decorar comandos.
+
+### Banco de dados: SQLite
+
+Um arquivo só (`dados/banco.sqlite3`), sem precisar instalar servidor. Três tabelas:
+
+- `lojas`: quem usa (a chave é o número do WhatsApp).
+- `conversas`: a etapa atual de cada loja, guardada como JSON.
+- `historico`: cada legenda gerada e o que a loja fez com ela (`aprovada`, `ajuste`, `rejeitada`).
+
+### Como o sistema "aprende" (sem treinar nenhuma IA)
+
+Treinar um modelo seria caro e complicado. O truque é outro: **a cada pedido, a IA recebe exemplos do que essa loja gosta.** O `montar_estilo()` junta:
+
+- as preferências que a loja escreveu (comando `estilo ...`);
+- os últimos pedidos de ajuste ("sem emoji", "mais curta");
+- as últimas legendas aprovadas, como exemplo de tom.
+
+Isso vai dentro do pedido para a IA. Quanto mais a loja usa, mais exemplos existem e mais a IA acerta de primeira. É uma técnica comum chamada *few-shot* (aprender por exemplos no próprio pedido).
+
+### A IA devolve um formato fixo
+
+Em vez de pedir "escreva uma legenda" e receber um texto solto, o pedido exige um formato com três campos: `produto`, `legenda`, `hashtags`. A classe `Legenda` (Pydantic) valida isso. Se a IA devolver algo fora do formato, o erro aparece na hora, em vez de quebrar o sistema mais adiante.
+
+As instruções da IA ficam em `INSTRUCOES` (em `app/ia.py`): não inventar preço, usar hashtags locais se tiver cidade, terminar com chamada para ação etc.
+
+### Por que existe uma IA falsa
+
+O `GeradorFalso` (em `simulador.py`) devolve sempre uma legenda de teste. Serve para testar **o fluxo da conversa** sem gastar dinheiro com IA nem depender de internet. O mesmo vale para o `PublicadorFake`, que salva o post na pasta `saida/` em vez de postar.
+
+### Testes automáticos
+
+A pasta `tests/` confere o sistema sozinha (`python -m pytest`). Os testes usam IA e publicador falsos, e "fingem" as respostas das APIs, então **não gastam nada e não postam nada**. Sempre que algo muda, rodar os testes mostra se alguma coisa quebrou.
+
+---
+
+## Etapa 2: WhatsApp de teste (não oficial)
+
+**Arquivos:** `whatsapp_teste.py`, `app/whatsapp_nao_oficial.py`
+
+A biblioteca `neonize` conecta como se fosse o WhatsApp Web (QR Code). É **só para testes**: o WhatsApp não permite robôs não oficiais e pode bloquear o número.
+
+### Três cuidados importantes
+
+Como o robô roda no **número pessoal**, ele não pode sair respondendo todo mundo. As regras ficam em `deve_responder()`:
+
+1. **Mensagens minhas para outras pessoas**: ignora. Só vale o chat "Você" (conversa consigo mesmo).
+2. **Mensagens de outras pessoas**: só responde a números da lista `NUMEROS_PERMITIDOS`.
+3. **Grupos, status e canais**: ignora sempre.
+
+### O problema do loop infinito
+
+No chat "Você", a resposta do robô também chega como "mensagem minha". Sem cuidado, o robô leria a própria resposta como um pedido, responderia de novo, e assim para sempre. Duas proteções:
+
+- guarda os IDs das mensagens que ele mesmo enviou e ignora essas;
+- coloca um **caractere invisível** no fim de toda mensagem do robô e ignora mensagens que terminam com ele.
+
+### O 9º dígito
+
+O WhatsApp às vezes identifica números do Brasil **sem o 9** (55 75 9 9999-8888 vira 557599998888). A função `normalizar()` tira o 9 dos dois lados antes de comparar, para não falhar por causa disso.
+
+---
+
+## Troca de IA: Claude, Groq e Grok
+
+**Arquivos:** `app/ia_compativel.py`, `app/provedores.py`, `listar_modelos.py`
+
+O plano inicial era o Claude, mas a API dele é paga desde o primeiro uso. Para testar de graça, entrou o **Groq** (que tem plano gratuito). Como o Groq e o Grok usam o "formato OpenAI" de API, um único arquivo (`ia_compativel.py`) atende os dois. A escolha fica no `.env`, em `PROVEDOR_IA`.
+
+Diferenças em relação ao Claude:
+
+- O formato da resposta não é garantido pela API, então o pedido termina com "responda **só** com um JSON assim: ...". O código procura o JSON no meio da resposta e **tenta de novo uma vez** se vier errado.
+- Alguns modelos "pensam em voz alta" dentro de `<think>...</think>`. O código descarta essa parte antes de ler o JSON.
+- O modelo **precisa enxergar imagem**. Da lista da conta, só o `qwen/qwen3.8-27b` servia: os outros eram só de texto ou de áudio.
+
+### Problemas encontrados nos testes
+
+| Erro | Causa | Solução |
+|---|---|---|
+| `404 model modelo_ia=qwen/...` | No `.env`, o nome da variável foi colado duas vezes | Deixar `MODELO_IA=qwen/qwen3.8-27b` |
+| `429 Request too large` | O pedido reservava 2000 tokens de resposta; o plano grátis permite 1000 por minuto | Limite caiu para 800 (`MAX_TOKENS_IA`) |
+
+Primeira legenda real: reconheceu o iPhone **Pro** pela foto (três câmeras), usou o nome da loja e a cidade. Pontos fracos: não falou da cor e algumas hashtags saíram estranhas. É um modelo pequeno e gratuito; para as lojas de verdade, vale comparar com o Claude.
+
+---
+
+## Etapa 3: postagem no Instagram
+
+**Arquivos:** `app/instagram.py`, `app/imagem.py`, `instagram_teste.py`
+
+### A foto precisa ser ajustada
+
+O Instagram só aceita posts com proporção entre **4:5** (em pé) e **1,91:1** (deitada), e o formato mais seguro é JPEG. Foto de celular é 9:16, alta demais. Em vez de cortar (e talvez cortar o produto), o `preparar_para_instagram()` **encaixa a foto inteira** e preenche as laterais com a própria foto desfocada.
+
+### A API não recebe o arquivo, só um link
+
+A API do Instagram pede o **endereço público** da foto e vai buscá-la. Como o robô roda num computador de casa, sem endereço público, a foto vai antes para o **ImgBB** (hospedagem grátis) e se apaga sozinha em 1 hora. Com uma VPS, isso pode ser dispensado.
+
+### Postar é feito em duas chamadas
+
+1. `POST /{id}/media` com o link da foto e a legenda → cria um "contêiner".
+2. Espera o Instagram processar a foto (`status_code` = `FINISHED`).
+3. `POST /{id}/media_publish` com o contêiner → publica.
+4. Busca o `permalink` para mandar o link do post no WhatsApp.
+
+### Dois tipos de token
+
+O painel da Meta pode gerar dois tipos de token, e o código aceita os dois:
+
+- começa com **IG**: token do Instagram, usa `graph.instagram.com`;
+- começa com **EAA**: token de "usuário do sistema" (o do "login unificado"), usa `graph.facebook.com` e **não expira**.
+
+### O que foi preciso configurar na Meta
+
+1. Conta do Instagram de teste, mudada para **Profissional > Criador**.
+2. App em developers.facebook.com com o caso de uso da **API do Instagram**.
+3. Um **portfólio empresarial** (exigido para o login unificado).
+4. A conta de teste adicionada como **Testador do Instagram** e o convite aceito em Apps e sites.
+5. Em "Gerar tokens de acesso", a conta conectada e o token gerado.
+
+---
+
+## Ambiente de desenvolvimento: problemas e soluções
+
+| Problema | Causa | Solução |
+|---|---|---|
+| "Python não foi encontrado" (Windows) | Python não instalado; o Windows tem um atalho falso que abre a Microsoft Store | Instalar pelo python.org marcando "Add python.exe to PATH" |
+| "a execução de scripts foi desabilitada" | Política de segurança do PowerShell | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` (uma vez) |
+| Aviso de pacotes no "ambiente global" | `pip install` rodado sem o `.venv` ativado | Ativar o `.venv` antes de qualquer `pip` ou `python` |
+| `/foto` dá erro de arquivo | Caminho sem a pasta | Usar `fotos/foto1.png` (botão direito > Copy Relative Path) |
+| Arquivo novo "não existe" | Faltou baixar a atualização | `git pull` |
+
+---
+
+## Glossário rápido
+
+- **API**: a "porta" pela qual um programa conversa com outro serviço (Groq, Instagram...).
+- **Chave de API / token**: a "senha" que identifica você nessa porta. Fica só no `.env` e nunca vai para o GitHub.
+- **`.env`**: arquivo com as configurações e chaves. O `.env.example` é o modelo, sem segredos.
+- **Ambiente virtual (`.venv`)**: pasta isolada com as bibliotecas do projeto. Ativar com `.venv\Scripts\activate` (Windows) ou `source .venv/bin/activate.fish` (fish).
+- **`git pull` / `git push`**: trazer as mudanças do GitHub / mandar as suas para lá.
+- **Token (de IA)**: pedaço de texto que a IA conta para cobrar e limitar. Uma legenda usa algumas centenas.
+- **Few-shot**: ensinar a IA mostrando exemplos dentro do próprio pedido.
+- **VPS**: computador alugado que fica ligado 24 horas, para o robô não depender do seu notebook.
+
+---
+
+## Próximos passos
+
+1. Testar a postagem com o token da conta de teste (`python instagram_teste.py`).
+2. **Várias lojas**: cada uma com o próprio Instagram conectado.
+3. **WhatsApp oficial** (Cloud API da Meta), para atender clientes sem risco de bloqueio.
+4. **VPS**, para funcionar 24 horas.
+5. Análise do app pela Meta, para sair do modo de teste.
