@@ -156,6 +156,8 @@ Primeira legenda real: reconheceu o iPhone **Pro** pela foto (três câmeras), u
 
 O Instagram só aceita posts com proporção entre **4:5** (em pé) e **1,91:1** (deitada), e o formato mais seguro é JPEG. Foto de celular é 9:16, alta demais. Em vez de cortar (e talvez cortar o produto), o `preparar_para_instagram()` **encaixa a foto inteira** e preenche as laterais com a própria foto desfocada.
 
+Depois do primeiro teste, ficou claro que o fundo desfocado não agrada a todo mundo. Por isso há quatro opções em `FORMATO_FOTO` no `.env`: `desfocado`, `branco`, `preto` e `cortar` (este preenche o post todo, mas perde as pontas da foto). O `python instagram_teste.py --previa foto.jpg` gera as quatro versões para comparar.
+
 ### A API não recebe o arquivo, só um link
 
 A API do Instagram pede o **endereço público** da foto e vai buscá-la. Como o robô roda num computador de casa, sem endereço público, a foto vai antes para o **ImgBB** (hospedagem grátis) e se apaga sozinha em 1 hora. Com uma VPS, isso pode ser dispensado.

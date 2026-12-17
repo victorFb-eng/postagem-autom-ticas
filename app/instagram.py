@@ -49,10 +49,12 @@ class HospedagemImgBB:
 
 class PublicadorInstagram:
     def __init__(self, token: str, hospedagem, usuario_id: str = "", versao_api: str = "",
-                 http: httpx.Client | None = None, espera_entre_checagens: float = 2):
+                 http: httpx.Client | None = None, espera_entre_checagens: float = 2,
+                 formato_foto: str = "desfocado"):
         if not token:
             raise ErroInstagram("Falta INSTAGRAM_TOKEN no .env.")
         self.token = token
+        self.formato_foto = formato_foto
         self.hospedagem = hospedagem
         self.http = http or httpx.Client(timeout=60)
         self.token_do_facebook = token.startswith("EAA")
@@ -96,7 +98,7 @@ class PublicadorInstagram:
 
     def publicar(self, imagem_caminho: str, texto: str) -> str:
         with open(imagem_caminho, "rb") as f:
-            jpeg = preparar_para_instagram(f.read())
+            jpeg = preparar_para_instagram(f.read(), self.formato_foto)
         link_da_foto = self.hospedagem.enviar(jpeg)
 
         conteiner = self._chamar("POST", f"{self.usuario_id}/media",

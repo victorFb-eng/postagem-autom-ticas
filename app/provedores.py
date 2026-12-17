@@ -44,6 +44,7 @@ def criar_publicador():
             hospedagem=HospedagemImgBB(config.IMGBB_API_KEY),
             usuario_id=config.INSTAGRAM_USUARIO_ID,
             versao_api=config.INSTAGRAM_VERSAO_API,
+            formato_foto=config.FORMATO_FOTO,
         )
 
     raise RuntimeError(f"PUBLICADOR '{config.PUBLICADOR}' desconhecido. Use: fake ou instagram")

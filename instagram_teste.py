@@ -4,7 +4,8 @@
       Confere se o token funciona e mostra o @ da conta. Não posta nada.
 
   python instagram_teste.py --previa fotos/foto1.png
-      Mostra como a foto vai ficar no Instagram (salva em saida/previa.jpg). Não posta nada.
+      Mostra a foto nos 4 formatos (desfocado, branco, preto, cortar), salvos em
+      saida/previa_<formato>.jpg. Escolha um e coloque em FORMATO_FOTO no .env. Não posta nada.
 
   python instagram_teste.py --postar fotos/foto1.png "Legenda de teste"
       Posta de verdade, na conta do token.
@@ -14,7 +15,7 @@ import os
 import sys
 
 from app import config
-from app.imagem import preparar_para_instagram
+from app.imagem import FORMATOS, preparar_para_instagram
 from app.instagram import ErroInstagram, HospedagemImgBB, PublicadorInstagram
 
 
@@ -23,11 +24,14 @@ def main():
 
     if args[:1] == ["--previa"] and len(args) == 2:
         with open(args[1], "rb") as f:
-            jpeg = preparar_para_instagram(f.read())
+            dados = f.read()
         os.makedirs("saida", exist_ok=True)
-        with open("saida/previa.jpg", "wb") as f:
-            f.write(jpeg)
-        print("Prévia salva em saida/previa.jpg")
+        for formato in FORMATOS:
+            with open(f"saida/previa_{formato}.jpg", "wb") as f:
+                f.write(preparar_para_instagram(dados, formato))
+            marca = "  <- atual" if formato == config.FORMATO_FOTO else ""
+            print(f"saida/previa_{formato}.jpg{marca}")
+        print("\nEscolha um e coloque em FORMATO_FOTO no .env (ex.: FORMATO_FOTO=cortar).")
         return
 
     try:
@@ -36,6 +40,7 @@ def main():
             hospedagem=HospedagemImgBB(config.IMGBB_API_KEY) if config.IMGBB_API_KEY else None,
             usuario_id=config.INSTAGRAM_USUARIO_ID,
             versao_api=config.INSTAGRAM_VERSAO_API,
+            formato_foto=config.FORMATO_FOTO,
         )
         conta = publicador.quem_sou_eu()
         print(f"✅ Token funcionando! Conta: @{conta.get('username')} (id {publicador.usuario_id})")

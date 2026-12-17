@@ -30,6 +30,23 @@ def test_preparar_ajusta_proporcao(tamanho, esperado):
     assert abs(resultado.width / resultado.height - esperado) < 0.01
 
 
+@pytest.mark.parametrize("formato", ["desfocado", "branco", "preto", "cortar"])
+def test_todos_os_formatos_respeitam_o_instagram(formato):
+    for tamanho in [(900, 1600), (3000, 1000)]:
+        r = Image.open(io.BytesIO(preparar_para_instagram(foto(*tamanho), formato)))
+        assert 0.79 < r.width / r.height < 1.92
+
+
+def test_cortar_mantem_a_largura_e_corta_a_altura():
+    r = Image.open(io.BytesIO(preparar_para_instagram(foto(900, 1600), "cortar")))
+    assert r.size == (900, 1125)
+
+
+def test_formato_desconhecido():
+    with pytest.raises(ValueError):
+        preparar_para_instagram(foto(100, 100), "azul")
+
+
 class InstagramFalso:
     """Responde como a API do Instagram e o ImgBB, e guarda o que recebeu."""
 
