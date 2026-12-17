@@ -24,7 +24,8 @@ Regras:
 - Identifique com precisão o que aparece na foto (tipo de produto/serviço, cor, estilo, \
 detalhes que chamam atenção). Não invente características que não dá para ver.
 - Use as informações que o lojista escreveu (preço, tamanhos, promoção, condições). \
-Nunca invente preço, desconto, prazo ou estoque.
+Nunca invente preço, desconto, prazo, estoque, garantia ou estado do produto \
+(novo, seminovo, usado, "perfeito estado"): só cite se o lojista escreveu.
 - A legenda deve chamar atenção na primeira linha e terminar com uma chamada para ação \
 (ex.: chamar no direct/WhatsApp, passar na loja, agendar).
 - Português do Brasil, natural, como a própria loja falaria.

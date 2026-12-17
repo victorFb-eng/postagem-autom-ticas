@@ -8,7 +8,8 @@ Aceita os dois tipos de token que o painel da Meta gera:
 Como funciona:
 1. A foto é preparada (JPEG, proporção certa) em app/imagem.py.
 2. A API do Instagram não recebe o arquivo: ela pede um LINK público da foto.
-   Então a foto vai para o ImgBB (hospedagem grátis) e se apaga sozinha em 1 hora.
+   Então a foto vai para uma hospedagem grátis e se apaga sozinha em 1 hora:
+   o ImgBB (se tiver chave) e, se ele falhar, o Litterbox, que não precisa de chave.
 3. Cria um "contêiner" com o link da foto e a legenda (POST /{id}/media).
 4. Publica o contêiner (POST /{id}/media_publish).
 5. Busca o link do post para mandar de volta no WhatsApp.
@@ -49,6 +50,49 @@ class HospedagemImgBB:
                 motivo = r.text[:200]
             raise ErroInstagram(f"ImgBB recusou a foto ({r.status_code}): {motivo}")
         return r.json()["data"]["url"]
+
+
+class HospedagemLitterbox:
+    """Hospedagem temporária grátis, sem chave (litterbox.catbox.moe)."""
+
+    URL = "https://litterbox.catbox.moe/resources/internals/api.php"
+
+    def __init__(self, http: httpx.Client | None = None, duracao: str = "1h"):
+        self.http = http or httpx.Client(timeout=60)
+        self.duracao = duracao
+
+    def enviar(self, jpeg: bytes) -> str:
+        r = self.http.post(
+            self.URL,
+            data={"reqtype": "fileupload", "time": self.duracao},
+            files={"fileToUpload": ("foto.jpg", jpeg, "image/jpeg")},
+        )
+        link = r.text.strip()
+        if r.status_code != 200 or not link.startswith("https://"):
+            raise ErroInstagram(f"Litterbox recusou a foto ({r.status_code}): {link[:200]}")
+        return link
+
+
+class HospedagemComReserva:
+    """Tenta cada hospedagem em ordem; se uma falhar (ex.: fora do ar), usa a próxima."""
+
+    def __init__(self, hospedagens: list):
+        self.hospedagens = hospedagens
+
+    def enviar(self, jpeg: bytes) -> str:
+        erros = []
+        for hospedagem in self.hospedagens:
+            try:
+                return hospedagem.enviar(jpeg)
+            except (ErroInstagram, httpx.HTTPError) as erro:
+                erros.append(str(erro))
+        raise ErroInstagram("Nenhuma hospedagem aceitou a foto: " + " | ".join(erros))
+
+
+def criar_hospedagem(chave_imgbb: str = "") -> HospedagemComReserva:
+    """ImgBB primeiro (se tiver chave no .env) e o Litterbox como reserva."""
+    lista = [HospedagemImgBB(chave_imgbb)] if chave_imgbb else []
+    return HospedagemComReserva(lista + [HospedagemLitterbox()])
 
 
 class PublicadorInstagram:

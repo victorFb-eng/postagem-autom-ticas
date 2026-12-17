@@ -16,7 +16,7 @@ import sys
 
 from app import config
 from app.imagem import FORMATOS, preparar_para_instagram
-from app.instagram import ErroInstagram, HospedagemImgBB, PublicadorInstagram
+from app.instagram import ErroInstagram, PublicadorInstagram, criar_hospedagem
 
 
 def main():
@@ -37,7 +37,7 @@ def main():
     try:
         publicador = PublicadorInstagram(
             token=config.INSTAGRAM_TOKEN,
-            hospedagem=HospedagemImgBB(config.IMGBB_API_KEY) if config.IMGBB_API_KEY else None,
+            hospedagem=criar_hospedagem(config.IMGBB_API_KEY),
             usuario_id=config.INSTAGRAM_USUARIO_ID,
             versao_api=config.INSTAGRAM_VERSAO_API,
             formato_foto=config.FORMATO_FOTO,
@@ -46,8 +46,6 @@ def main():
         print(f"✅ Token funcionando! Conta: @{conta.get('username')} (id {publicador.usuario_id})")
 
         if args[:1] == ["--postar"] and len(args) == 3:
-            if publicador.hospedagem is None:
-                raise ErroInstagram("Falta IMGBB_API_KEY no .env (crie em api.imgbb.com).")
             print("Postando...")
             print("✅ Postado:", publicador.publicar(args[1], args[2]))
         elif args:

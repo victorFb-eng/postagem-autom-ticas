@@ -38,10 +38,10 @@ def criar_publicador():
         return PublicadorFake()
 
     if config.PUBLICADOR == "instagram":
-        from .instagram import HospedagemImgBB, PublicadorInstagram
+        from .instagram import PublicadorInstagram, criar_hospedagem
         return PublicadorInstagram(
             token=config.INSTAGRAM_TOKEN,
-            hospedagem=HospedagemImgBB(config.IMGBB_API_KEY),
+            hospedagem=criar_hospedagem(config.IMGBB_API_KEY),
             usuario_id=config.INSTAGRAM_USUARIO_ID,
             versao_api=config.INSTAGRAM_VERSAO_API,
             formato_foto=config.FORMATO_FOTO,

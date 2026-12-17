@@ -162,6 +162,12 @@ Depois do primeiro teste, ficou claro que o fundo desfocado não agrada a todo m
 
 A API do Instagram pede o **endereço público** da foto e vai buscá-la. Como o robô roda num computador de casa, sem endereço público, a foto vai antes para o **ImgBB** (hospedagem grátis) e se apaga sozinha em 1 hora. Com uma VPS, isso pode ser dispensado.
 
+### E se a hospedagem cair?
+
+No primeiro teste pelo WhatsApp, o ImgBB respondeu "fora do ar para manutenção" e o post não saiu. Para não depender de um serviço só, a `HospedagemComReserva` tenta o ImgBB primeiro e, se ele falhar, usa o **Litterbox** (litterbox.catbox.moe), que também apaga a foto em 1 hora e nem precisa de chave.
+
+Nesse mesmo teste, a legenda disse "em perfeito estado" sem o lojista ter escrito isso. A regra da IA passou a proibir inventar **garantia e estado do produto**, além de preço e estoque.
+
 ### Postar é feito em duas chamadas
 
 1. `POST /{id}/media` com o link da foto e a legenda → cria um "contêiner".

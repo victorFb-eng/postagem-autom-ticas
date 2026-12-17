@@ -8,7 +8,9 @@ import pytest
 from PIL import Image
 
 from app.imagem import preparar_para_instagram
-from app.instagram import ErroInstagram, HospedagemImgBB, PublicadorInstagram
+from app.instagram import (
+    ErroInstagram, HospedagemComReserva, HospedagemImgBB, HospedagemLitterbox, PublicadorInstagram,
+)
 
 
 def foto(largura, altura, formato="PNG"):
@@ -172,4 +174,25 @@ def test_imgbb_mostra_o_motivo_do_erro():
         return httpx.Response(400, json={"status_code": 400, "error": {"message": "Invalid API v1 key."}})
     hospedagem = HospedagemImgBB("CHAVE", httpx.Client(transport=httpx.MockTransport(api)))
     with pytest.raises(ErroInstagram, match="Invalid API v1 key"):
+        hospedagem.enviar(b"jpeg")
+
+
+def test_reserva_usa_litterbox_quando_imgbb_cai():
+    def api(request):
+        if request.url.host == "api.imgbb.com":
+            return httpx.Response(400, json={"error": {"message": "Imgbb is currently down for maintenance."}})
+        assert b'name="fileToUpload"; filename="foto.jpg"' in request.content
+        assert b'name="time"' in request.content
+        return httpx.Response(200, text="https://litter.catbox.moe/abc.jpg")
+    http = httpx.Client(transport=httpx.MockTransport(api))
+    hospedagem = HospedagemComReserva([HospedagemImgBB("CHAVE", http), HospedagemLitterbox(http)])
+    assert hospedagem.enviar(b"jpeg") == "https://litter.catbox.moe/abc.jpg"
+
+
+def test_reserva_junta_os_erros_se_todas_falharem():
+    def api(request):
+        return httpx.Response(503, text="fora do ar")
+    http = httpx.Client(transport=httpx.MockTransport(api))
+    hospedagem = HospedagemComReserva([HospedagemImgBB("CHAVE", http), HospedagemLitterbox(http)])
+    with pytest.raises(ErroInstagram, match="ImgBB.*Litterbox"):
         hospedagem.enviar(b"jpeg")
