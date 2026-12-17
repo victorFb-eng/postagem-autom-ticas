@@ -14,7 +14,6 @@ Como funciona:
 5. Busca o link do post para mandar de volta no WhatsApp.
 """
 
-import base64
 import time
 
 import httpx
@@ -37,13 +36,18 @@ class HospedagemImgBB:
         self.expira = expira_em_segundos
 
     def enviar(self, jpeg: bytes) -> str:
+        # Envia como arquivo (formulário "multipart"), do jeito do exemplo oficial do ImgBB.
         r = self.http.post(
             self.URL,
             params={"key": self.chave, "expiration": self.expira},
-            data={"image": base64.b64encode(jpeg).decode()},
+            files={"image": ("foto.jpg", jpeg, "image/jpeg")},
         )
         if r.status_code != 200:
-            raise ErroInstagram(f"ImgBB recusou a foto ({r.status_code}): {r.text[:200]}")
+            try:
+                motivo = r.json()["error"]["message"]
+            except (ValueError, KeyError, TypeError):
+                motivo = r.text[:200]
+            raise ErroInstagram(f"ImgBB recusou a foto ({r.status_code}): {motivo}")
         return r.json()["data"]["url"]
 
 

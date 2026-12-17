@@ -30,6 +30,10 @@ from app.whatsapp_nao_oficial import deve_responder, origem_do_evento, telefone_
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 log = logging.getLogger("robo")
+# As bibliotecas HTTP registram o endereço completo de cada chamada, e alguns
+# endereços levam chaves (ex.: ?key=... do ImgBB). Para não vazar no terminal, só avisos.
+for barulhento in ("httpx", "httpx2", "openai", "anthropic"):
+    logging.getLogger(barulhento).setLevel(logging.WARNING)
 
 gerador = criar_gerador(sem_ia="--sem-ia" in sys.argv)
 
@@ -91,6 +95,8 @@ def ao_receber(_: NewClient, evento: MessageEv):
             log.exception("Erro ao processar a mensagem")
             respostas = ["⚠️ Deu um erro aqui do meu lado. Tenta de novo?"]
         for texto in respostas:
+            if texto.startswith("⚠️"):
+                log.warning("Aviso enviado ao lojista: %s", texto)
             enviar(chat, texto)
 
 

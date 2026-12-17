@@ -2,7 +2,6 @@
 
 import io
 import json
-from urllib.parse import parse_qs
 
 import httpx
 import pytest
@@ -58,7 +57,7 @@ class InstagramFalso:
         url = request.url
         self.chamadas.append((request.method, url.host, url.path, dict(url.params)))
         if url.host == "api.imgbb.com":
-            assert "image" in parse_qs(request.content.decode())
+            assert b'name="image"; filename="foto.jpg"' in request.content
             return httpx.Response(200, json={"data": {"url": "https://i.ibb.co/foto.jpg"}})
         if url.path.endswith("/me"):
             return httpx.Response(200, json={"user_id": "17841", "username": "unicell.teste"})
@@ -166,3 +165,11 @@ def test_token_do_facebook_com_id_no_env_posta(tmp_path):
                                      http=http, espera_entre_checagens=0)
     assert publicador.quem_sou_eu() == {"user_id": "555", "username": "unicell.teste"}
     assert publicador.publicar(str(caminho), "oi") == "https://www.instagram.com/p/abc/"
+
+
+def test_imgbb_mostra_o_motivo_do_erro():
+    def api(request):
+        return httpx.Response(400, json={"status_code": 400, "error": {"message": "Invalid API v1 key."}})
+    hospedagem = HospedagemImgBB("CHAVE", httpx.Client(transport=httpx.MockTransport(api)))
+    with pytest.raises(ErroInstagram, match="Invalid API v1 key"):
+        hospedagem.enviar(b"jpeg")
