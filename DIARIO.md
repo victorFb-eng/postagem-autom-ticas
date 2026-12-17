@@ -168,6 +168,10 @@ No primeiro teste pelo WhatsApp, o ImgBB respondeu "fora do ar para manutenção
 
 Nesse mesmo teste, a legenda disse "em perfeito estado" sem o lojista ter escrito isso. A regra da IA passou a proibir inventar **garantia e estado do produto**, além de preço e estoque.
 
+### Primeiro post de ponta a ponta
+
+Com a reserva no lugar, o teste completo funcionou: a foto mandada no WhatsApp ganhou legenda da IA (Groq), foi aprovada com **1** e virou um post de verdade na conta de teste **@vbsistemas**. Foi a primeira vez que o sistema inteiro rodou sem nenhuma parte falsa.
+
 ### Postar é feito em duas chamadas
 
 1. `POST /{id}/media` com o link da foto e a legenda → cria um "contêiner".
@@ -219,7 +223,7 @@ O painel da Meta pode gerar dois tipos de token, e o código aceita os dois:
 
 ## Próximos passos
 
-1. Testar a postagem com o token da conta de teste (`python instagram_teste.py`).
+1. ~~Testar a postagem com o token da conta de teste.~~ Feito.
 2. **Várias lojas**: cada uma com o próprio Instagram conectado.
 3. **WhatsApp oficial** (Cloud API da Meta), para atender clientes sem risco de bloqueio.
 4. **VPS**, para funcionar 24 horas.

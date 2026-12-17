@@ -11,7 +11,7 @@ Para entender a lógica, as decisões e os passos de cada etapa, leia o [DIARIO.
 | 1 | Cérebro (IA) e simulador de chat | ✅ pronta |
 | 2a | WhatsApp de teste (não oficial, neonize/whatsmeow) | ✅ pronta |
 | 2b | WhatsApp oficial (Cloud API da Meta) | ⏳ |
-| 3 | Postagem no Instagram | 🧪 código pronto, falta testar com a conta |
+| 3 | Postagem no Instagram | ✅ testado: foto no WhatsApp virou post no @vbsistemas |
 | 4 | Aprendizado mais esperto (resumo do estilo de cada loja) | ⏳ |
 | 5 | Servidor 24h e várias lojas | ⏳ |
 
