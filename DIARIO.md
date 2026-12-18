@@ -247,6 +247,8 @@ O formato padrão da foto do feed também mudou de "desfocado" para **cortar**, 
 
 Na mesma demonstração, a Meta respondeu "API access blocked" ao postar um story. Voltou sozinho pouco depois, sem mudança no código; a causa não foi confirmada. As mensagens de erro passaram a mostrar o código da Meta e uma dica do que fazer. Lição: em demonstração, mostrar a **prévia** (opção 4) em vez de postar ao vivo.
 
+Depois disso, o story pela API funcionou na conta de teste, que é do tipo **Comercial**. A Meta diz que story pela API é só para conta Comercial (conta Criador costuma falhar), então a mensagem de erro do story passou a sugerir essa troca. Ao cadastrar uma loja, vale conferir o tipo da conta em **Tipo de perfil**.
+
 ---
 
 ## Ambiente de desenvolvimento: problemas e soluções
@@ -281,7 +283,7 @@ Na mesma demonstração, a Meta respondeu "API access blocked" ao postar um stor
 3. **WhatsApp oficial** (Cloud API da Meta), para atender clientes sem risco de bloqueio.
 4. **VPS**, para funcionar 24 horas.
 5. Análise do app pela Meta, para sair do modo de teste.
-6. ~~Story com arte.~~ Feito (falta o teste real no Instagram).
+6. ~~Story com arte.~~ Feito e testado.
 7. ~~Logo e cor da marca no story.~~ Feito (falta o teste real).
 8. ~~Importar as legendas antigas~~ e ~~modelos de story~~. Feito (falta o teste real).
 9. **Moldura** personalizada (PNG com o layout da loja).

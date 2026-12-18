@@ -14,7 +14,7 @@ Para entender a lógica, as decisões e os passos de cada etapa, leia o [DIARIO.
 | 3 | Postagem no Instagram | ✅ testado: foto no WhatsApp virou post no @vbsistemas |
 | 4 | Aprendizado mais esperto (resumo do estilo de cada loja) | ⏳ |
 | 5 | Servidor 24h e várias lojas | ⏳ |
-| 6 | Story com arte (nome do produto e preço na imagem) | ✅ pronto, falta testar no Instagram |
+| 6 | Story com arte (nome do produto e preço na imagem) | ✅ testado: story postado no @vbsistemas |
 | 6b | Identidade da loja: logo e cor da marca no story | ✅ pronto, falta testar no WhatsApp |
 | 6c | Importar as legendas antigas do Instagram (a IA já começa no jeito da loja) | ✅ pronto, falta testar |
 | 6d | Modelos de story: simples, limpo e completo | ✅ pronto, falta testar |
