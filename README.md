@@ -173,6 +173,14 @@ python instagram_teste.py --previa fotos/foto1.png
 python instagram_teste.py --postar fotos/foto1.png "Teste do robô"
 ```
 
+Para comparar os modelos de story com uma foto sua, sem postar nada:
+
+```bash
+python instagram_teste.py --story fotos/foto1.png "iPhone 15 Pro" "R$ 4.999"
+```
+
+Os três modelos ficam em `saida/story_simples.jpg`, `saida/story_limpo.jpg` e `saida/story_completo.jpg`, com a logo e a cor que a loja já mandou pelo WhatsApp.
+
 O primeiro só confere o token, o segundo mostra como a foto vai ficar (em `saida/previa.jpg`) e o terceiro posta de verdade.
 
 Rodar os testes:
