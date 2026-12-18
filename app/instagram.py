@@ -98,6 +98,27 @@ def criar_hospedagem(chave_imgbb: str = "") -> HospedagemComReserva:
     return HospedagemComReserva(lista + [HospedagemLitterbox()])
 
 
+# Dicas para os erros mais comuns da Meta (código ou subcódigo -> o que fazer).
+DICAS_DE_ERRO = {
+    190: "o token venceu ou foi invalidado (ex.: troca de senha). Gere outro no painel da Meta.",
+    200: "a Meta bloqueou o acesso: confira avisos no painel do app (developers.facebook.com)"
+         " e se a conta do Instagram pede alguma verificação no app.",
+    4: "limite de chamadas atingido. Espere um pouco e tente de novo.",
+    9: "limite de postagens atingido. Espere algumas horas.",
+    2207050: "a conta do Instagram está restrita. Abra o app do Instagram nessa conta e veja o aviso.",
+}
+
+
+def _explicar_erro(erro: dict, texto: str) -> str:
+    """Monta uma mensagem com o motivo, os códigos (para pesquisar) e uma dica, se houver."""
+    mensagem = erro.get("message") or texto[:200]
+    codigo, subcodigo = erro.get("code"), erro.get("error_subcode")
+    codigos = ", ".join(f"{nome} {valor}" for nome, valor in (("código", codigo), ("subcódigo", subcodigo)) if valor)
+    resposta = f"Instagram: {mensagem}" + (f" ({codigos})" if codigos else "")
+    dica = DICAS_DE_ERRO.get(subcodigo) or DICAS_DE_ERRO.get(codigo)
+    return resposta + (f". Dica: {dica}" if dica else "")
+
+
 class PublicadorInstagram:
     def __init__(self, token: str, hospedagem, usuario_id: str = "", versao_api: str = "",
                  http: httpx.Client | None = None, espera_entre_checagens: float = 2,
@@ -123,8 +144,7 @@ class PublicadorInstagram:
         r = self.http.request(metodo, f"{self.base}/{caminho}", params=params)
         corpo = r.json() if r.content else {}
         if r.status_code != 200 or "error" in corpo:
-            erro = corpo.get("error", {})
-            raise ErroInstagram(f"Instagram: {erro.get('message', r.text[:200])}")
+            raise ErroInstagram(_explicar_erro(corpo.get("error", {}), r.text))
         return corpo
 
     def quem_sou_eu(self) -> dict:

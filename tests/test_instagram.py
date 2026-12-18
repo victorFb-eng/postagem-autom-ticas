@@ -215,3 +215,9 @@ def test_arte_do_story_tem_o_tamanho_certo_e_aguenta_emoji():
     from app.imagem import montar_story
     arte = montar_story(foto(1600, 900), "Unha decorada 💅✨ com um nome bem comprido que não cabe", "", "Studio 💖")
     assert Image.open(io.BytesIO(arte)).size == (1080, 1920)
+
+
+def test_erro_mostra_codigos_e_dica():
+    from app.instagram import _explicar_erro
+    texto = _explicar_erro({"message": "API access blocked.", "code": 200}, "")
+    assert "API access blocked" in texto and "código 200" in texto and "Dica" in texto
