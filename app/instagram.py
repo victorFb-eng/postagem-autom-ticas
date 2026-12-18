@@ -175,7 +175,12 @@ class PublicadorInstagram:
     def publicar_story(self, imagem_caminho: str) -> str:
         with open(imagem_caminho, "rb") as f:
             jpeg = f.read()  # a arte do story já sai pronta (JPEG 1080x1920)
-        link = self._publicar_conteiner(image_url=self.hospedagem.enviar(jpeg), media_type="STORIES")
+        try:
+            link = self._publicar_conteiner(image_url=self.hospedagem.enviar(jpeg), media_type="STORIES")
+        except ErroInstagram as erro:
+            # A Meta diz que story pela API é só para conta Comercial; conta Criador costuma falhar aqui.
+            raise ErroInstagram(f"{erro}. Se a conta do Instagram for do tipo Criador, mude para"
+                                " Comercial (Configurações > Tipo de conta e ferramentas)") from erro
         return link if link.startswith("https://") else "Story publicado (fica no ar por 24 h)"
 
     def legendas_antigas(self, limite: int = 20) -> list[str]:

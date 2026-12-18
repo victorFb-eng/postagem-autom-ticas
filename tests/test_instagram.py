@@ -245,3 +245,17 @@ def test_legendas_antigas():
                     {"caption": "Capinha nova chegando 😍 #capinha"}, {"caption": "🔥"}, {}]})
             return super().__call__(request)
     assert montar(Api()).legendas_antigas() == ["Capinha nova chegando 😍"]
+
+
+def test_story_recusado_sugere_conta_comercial(tmp_path):
+    caminho = tmp_path / "story.jpg"
+    caminho.write_bytes(foto(1080, 1920))
+
+    class Api(InstagramFalso):
+        def __call__(self, request):
+            if request.url.path.endswith("/media") and request.url.params.get("media_type") == "STORIES":
+                return httpx.Response(400, json={"error": {"message": "Invalid parameter", "code": 100}})
+            return super().__call__(request)
+
+    with pytest.raises(ErroInstagram, match="Comercial"):
+        montar(Api()).publicar_story(str(caminho))
