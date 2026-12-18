@@ -15,6 +15,8 @@ Para entender a lógica, as decisões e os passos de cada etapa, leia o [DIARIO.
 | 4 | Aprendizado mais esperto (resumo do estilo de cada loja) | ⏳ |
 | 5 | Servidor 24h e várias lojas | ⏳ |
 | 6 | Story com arte (nome do produto e preço na imagem) | ✅ pronto, falta testar no Instagram |
+| 6b | Identidade da loja: logo e cor da marca no story | ✅ pronto, falta testar no WhatsApp |
+| 6c | Importar as legendas antigas do Instagram (a IA já começa no jeito da loja) | ⏳ próxima |
 | 7 | Carrossel (várias fotos num post) | ⏳ |
 | 8 | Vídeo e Reels | 📌 prometido: entra depois do carrossel |
 
@@ -132,6 +134,17 @@ O robô posta quando você aprova, se no `.env` estiver `PUBLICADOR=instagram`. 
 | **0** | cancela |
 
 A arte do story tem o nome da loja em cima, a foto no meio e, embaixo, o nome do produto com o preço numa etiqueta amarela. O preço só aparece se você escreveu junto com a foto (ex.: _capinha R$ 30_); sem preço, a etiqueta diz "Chama no direct!". O story não mostra legenda, por isso o texto vai desenhado na imagem.
+
+### Logo e cor da marca
+
+| Comando no WhatsApp | O que faz |
+|---|---|
+| **logo** | o robô pede a logo; a próxima imagem vira a logo da loja |
+| **cor rosa** ou **cor #E91E63** | muda a cor da etiqueta do preço |
+| **cor** | mostra a cor atual |
+| **tirar logo** | volta a escrever o nome da loja no topo do story |
+
+Com a logo salva, ela aparece no topo do story numa placa branca, e a **cor da etiqueta é tirada da própria logo**. O ideal é mandar a logo em **PNG com fundo transparente, como documento** (📎 > Documento), porque como foto o WhatsApp tira a transparência. Se a logo vier como foto com fundo branco, o robô tira o fundo sozinho.
 
 O que precisa:
 

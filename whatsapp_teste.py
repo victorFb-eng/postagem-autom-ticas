@@ -83,6 +83,12 @@ def ao_receber(_: NewClient, evento: MessageEv):
         msg.imagem = cliente.download_any(evento.Message)
         msg.tipo_imagem = (imagem.mimetype or "image/jpeg").split(";")[0]
         msg.texto = imagem.caption
+    elif evento.Message.documentMessage.mimetype.startswith("image/"):
+        # Imagem mandada como documento (ex.: logo em PNG, que assim mantém a transparência).
+        documento = evento.Message.documentMessage
+        msg.imagem = cliente.download_any(evento.Message)
+        msg.tipo_imagem = documento.mimetype.split(";")[0]
+        msg.texto = documento.caption
     elif evento.Message.videoMessage.ByteSize() > 0:
         enviar(evento.Info.MessageSource.Chat, "🎬 Vídeo ainda não é suportado. Por enquanto, mande uma foto.")
         return

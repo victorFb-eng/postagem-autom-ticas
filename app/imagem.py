@@ -10,14 +10,16 @@ jeitos de resolver (FORMATO_FOTO no .env):
   cortar     corta o excesso (em cima e embaixo, ou nos lados) e preenche o post todo
 
 Também monta a arte do story (montar_story): tela em pé 9:16, foto no centro,
-nome da loja em cima e, embaixo, o nome do produto e o preço numa etiqueta.
+logo (ou nome) da loja em cima e, embaixo, o nome do produto e o preço numa
+etiqueta com a cor da marca.
 """
 
+import colorsys
 import io
 import re
 from functools import lru_cache
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 PROPORCAO_MIN = 4 / 5     # largura / altura: o mais "em pé" permitido
 PROPORCAO_MAX = 1.91      # o mais "deitado" permitido
@@ -122,13 +124,73 @@ def _texto_centralizado(desenho, y: int, texto: str, fonte, cor="white") -> int:
     return altura
 
 
-def montar_story(dados: bytes, titulo: str, preco: str = "", assinatura: str = "") -> bytes:
+def _pixels(imagem: Image.Image):
+    """Lista de pixels (o nome da função mudou nas versões novas do Pillow)."""
+    if hasattr(imagem, "get_flattened_data"):
+        return imagem.get_flattened_data()
+    return imagem.getdata()
+
+
+def preparar_logo(dados: bytes) -> bytes:
+    """Deixa a logo pronta para usar: PNG com fundo transparente, cortado rente ao desenho.
+
+    Se a logo veio como foto (o WhatsApp tira a transparência), o fundo branco
+    em volta vira transparente, desde que os quatro cantos sejam brancos.
+    """
+    logo = ImageOps.exif_transpose(Image.open(io.BytesIO(dados))).convert("RGBA")
+    if logo.getextrema()[3][0] == 255:  # nenhum pixel transparente: fundo "sólido"
+        cantos = [logo.getpixel(p) for p in ((0, 0), (logo.width - 1, 0),
+                                             (0, logo.height - 1), (logo.width - 1, logo.height - 1))]
+        if all(min(c[:3]) > 225 for c in cantos):
+            logo.putdata([(r, g, b, 0) if min(r, g, b) > 225 else (r, g, b, a)
+                          for r, g, b, a in _pixels(logo)])
+    caixa = logo.getbbox()
+    if caixa:
+        logo = logo.crop(caixa)
+    logo.thumbnail((1000, 1000), Image.LANCZOS)
+    saida = io.BytesIO()
+    logo.save(saida, "PNG")
+    return saida.getvalue()
+
+
+def cor_principal(dados_logo: bytes) -> str:
+    """A cor mais marcante da logo (ignora branco, preto, cinza e o fundo transparente)."""
+    logo = Image.open(io.BytesIO(dados_logo)).convert("RGBA")
+    logo.thumbnail((200, 200))
+    contagem: dict[tuple, int] = {}
+    for r, g, b, a in _pixels(logo):
+        if a < 128:
+            continue
+        cor = (r // 16 * 16 + 8, g // 16 * 16 + 8, b // 16 * 16 + 8)  # agrupa tons parecidos
+        contagem[cor] = contagem.get(cor, 0) + 1
+    melhor, nota_melhor = "", 0.0
+    for (r, g, b), vezes in contagem.items():
+        _, luz, saturacao = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+        if saturacao < 0.35 or not 0.18 < luz < 0.85:
+            continue  # cinza, quase preto ou quase branco
+        nota = vezes * saturacao
+        if nota > nota_melhor:
+            melhor, nota_melhor = f"#{r:02X}{g:02X}{b:02X}", nota
+    return melhor
+
+
+def _cor_do_texto(cor_fundo: str) -> str:
+    """Preto em fundo claro, branco em fundo escuro."""
+    r, g, b = ImageColor.getrgb(cor_fundo)
+    return "black" if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else "white"
+
+
+def montar_story(dados: bytes, titulo: str, preco: str = "", assinatura: str = "",
+                 logo: bytes | None = None, cor: str = "") -> bytes:
     """Monta a arte do story e devolve um JPEG 1080x1920.
 
     titulo: nome do produto (ex.: "iPhone 15 Pro")
     preco: como o lojista informou (ex.: "R$ 4.999"); vazio vira "Chama no direct!"
-    assinatura: nome ou @ da loja, escrito no topo
+    assinatura: nome ou @ da loja, escrito no topo (se não tiver logo)
+    logo: PNG da logo (de preparar_logo), vai no topo no lugar do nome
+    cor: cor da etiqueta do preço (ex.: "#E91E63"); vazio usa o amarelo padrão
     """
+    cor = cor or COR_ETIQUETA
     foto = ImageOps.exif_transpose(Image.open(io.BytesIO(dados))).convert("RGB")
 
     # Fundo: a própria foto desfocada e escurecida, para o texto branco aparecer bem.
@@ -137,10 +199,20 @@ def montar_story(dados: bytes, titulo: str, preco: str = "", assinatura: str = "
     desenho = ImageDraw.Draw(tela)
     largura_texto = STORY[0] - 120
 
-    # Topo: nome da loja.
+    # Topo: logo da loja, ou o nome escrito.
     y = MARGEM_TOPO
     assinatura = _sem_emoji(assinatura).upper()
-    if assinatura:
+    if logo:
+        imagem_logo = Image.open(io.BytesIO(logo)).convert("RGBA")
+        imagem_logo.thumbnail((520, 150), Image.LANCZOS)
+        # Placa branca atrás da logo: qualquer logo (até preta) aparece no fundo escuro.
+        folga = 28
+        placa = (STORY[0] // 2 - imagem_logo.width // 2 - folga, y - 20,
+                 STORY[0] // 2 + (imagem_logo.width + 1) // 2 + folga, y - 20 + imagem_logo.height + 2 * folga)
+        desenho.rounded_rectangle(placa, radius=30, fill="white")
+        tela.paste(imagem_logo, ((STORY[0] - imagem_logo.width) // 2, y - 20 + folga), imagem_logo)
+        y += imagem_logo.height + 2 * folga + 30
+    elif assinatura:
         linhas, fonte = _quebrar_linhas(desenho, assinatura, largura_texto, 50, max_linhas=1)
         y += _texto_centralizado(desenho, y, linhas[0], fonte) + 50
 
@@ -168,9 +240,9 @@ def montar_story(dados: bytes, titulo: str, preco: str = "", assinatura: str = "
     y += 40 - 16
 
     x = (STORY[0] - etiqueta_l) // 2
-    desenho.rounded_rectangle((x, y, x + etiqueta_l, y + etiqueta_a), radius=etiqueta_a // 2, fill=COR_ETIQUETA)
+    desenho.rounded_rectangle((x, y, x + etiqueta_l, y + etiqueta_a), radius=etiqueta_a // 2, fill=cor)
     desenho.text((x + 45 - caixa_etiqueta[0], y + 30 - caixa_etiqueta[1]), etiqueta,
-                 font=fonte_etiqueta, fill="black")
+                 font=fonte_etiqueta, fill=_cor_do_texto(cor))
 
     saida = io.BytesIO()
     tela.save(saida, "JPEG", quality=90)

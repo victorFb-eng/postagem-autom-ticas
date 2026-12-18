@@ -224,6 +224,17 @@ As fontes comuns não desenham emoji (viram quadradinhos), por isso os emojis s�
 
 O link do feed fica guardado no estado da conversa (`link_feed`). Assim, ao tentar de novo com **6**, o robô posta só o story e **não repete o post do feed**. Com **0**, fica só o feed.
 
+### Identidade da loja: logo e cor
+
+A pergunta foi: dá para a IA "salvar" o estilo visual da loja, com logo e tudo? A resposta tem duas partes. A IA **escreve**; quem **desenha** é o código (Pillow). Então o sistema guarda a identidade de cada loja e o código usa em toda arte:
+
+- **Logo**: o lojista manda `logo` e depois a imagem. Ela fica salva em `dados/imagens/logos/` e o caminho vai para a tabela `lojas` (coluna `logo_caminho`). No story, a logo vai no topo, sobre uma **placa branca**, para não sumir no fundo escuro (logo preta, por exemplo).
+- **Transparência**: foto mandada pelo WhatsApp vira JPEG e perde o fundo transparente. Por isso o ideal é mandar a logo como **documento**, e o robô passou a aceitar imagem em documento. Se vier como foto, `preparar_logo` tira o fundo branco quando os quatro cantos forem brancos.
+- **Cor da marca**: `cor_principal` olha os pixels da logo, ignora branco, preto, cinza e transparente, e escolhe a cor mais marcante. Ela vira a cor da etiqueta do preço. O texto da etiqueta fica preto ou branco conforme a cor de fundo, para sempre dar para ler. O comando `cor` permite trocar à mão.
+- **Banco antigo**: as colunas novas (`logo_caminho`, `cor_marca`) são criadas automaticamente em bancos que já existiam, sem apagar nada.
+
+O que a IA **não** consegue é recriar com fidelidade uma arte feita no Canva ou adivinhar a fonte da loja. Para isso, a ideia futura é a **moldura**: um PNG com o layout da loja e um espaço vazio onde o robô encaixa a foto.
+
 ---
 
 ## Ambiente de desenvolvimento: problemas e soluções
@@ -259,5 +270,8 @@ O link do feed fica guardado no estado da conversa (`link_feed`). Assim, ao tent
 4. **VPS**, para funcionar 24 horas.
 5. Análise do app pela Meta, para sair do modo de teste.
 6. ~~Story com arte.~~ Feito (falta o teste real no Instagram).
-7. **Carrossel**: várias fotos seguidas viram um post só.
-8. **Vídeo e Reels** (prometido): a IA analisa um quadro do vídeo e o robô posta como Reels.
+7. ~~Logo e cor da marca no story.~~ Feito (falta o teste real).
+8. **Importar as legendas antigas** do Instagram da loja, para a IA já começar escrevendo no jeito dela.
+9. **Moldura** personalizada (PNG com o layout da loja).
+10. **Carrossel**: várias fotos seguidas viram um post só.
+11. **Vídeo e Reels** (prometido): a IA analisa um quadro do vídeo e o robô posta como Reels.

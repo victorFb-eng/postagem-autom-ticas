@@ -19,6 +19,8 @@ class Loja:
     ramo: str = ""  # ex.: "loja de roupas", "manicure", "assistência de celular"
     cidade: str = ""
     observacoes: str = ""  # preferências que a própria loja escreveu
+    logo_caminho: str = ""  # PNG da logo, usado na arte do story
+    cor_marca: str = ""     # ex.: "#E91E63"; tirada da logo ou escolhida com o comando "cor"
 
 
 @dataclass
@@ -30,6 +32,7 @@ class EstadoConversa:
     legenda_atual: dict | None = None
     ajustes_pedidos: list[str] = field(default_factory=list)
     link_feed: str = ""  # preenchido se o feed já foi postado e falta só o story
+    esperando_logo: bool = False  # a loja mandou "logo" e a próxima imagem é a logo
 
 
 class Banco:
@@ -64,17 +67,24 @@ class Banco:
             );
             """
         )
+        # Bancos criados antes da logo não têm estas colunas: acrescenta sem apagar nada.
+        colunas = {linha[1] for linha in self.con.execute("PRAGMA table_info(lojas)")}
+        for coluna in ("logo_caminho", "cor_marca"):
+            if coluna not in colunas:
+                self.con.execute(f"ALTER TABLE lojas ADD COLUMN {coluna} TEXT DEFAULT ''")
         self.con.commit()
 
     # ---------- lojas ----------
     def buscar_loja(self, telefone: str) -> Loja | None:
         linha = self.con.execute("SELECT * FROM lojas WHERE telefone = ?", (telefone,)).fetchone()
-        return Loja(**dict(linha)) if linha else None
+        return Loja(**{k: v or "" for k, v in dict(linha).items()}) if linha else None
 
     def salvar_loja(self, loja: Loja):
         self.con.execute(
-            "INSERT OR REPLACE INTO lojas VALUES (?, ?, ?, ?, ?)",
-            (loja.telefone, loja.nome, loja.ramo, loja.cidade, loja.observacoes),
+            "INSERT OR REPLACE INTO lojas (telefone, nome, ramo, cidade, observacoes, logo_caminho, cor_marca)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (loja.telefone, loja.nome, loja.ramo, loja.cidade, loja.observacoes,
+             loja.logo_caminho, loja.cor_marca),
         )
         self.con.commit()
 

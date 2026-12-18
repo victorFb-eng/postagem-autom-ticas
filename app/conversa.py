@@ -15,7 +15,7 @@ import uuid
 from dataclasses import dataclass
 
 from .aprendizado import montar_estilo
-from .imagem import montar_story
+from .imagem import cor_principal, montar_story, preparar_logo
 from .banco import Banco, EstadoConversa, Loja
 from .ia import Gerador
 from .publicador import Publicador
@@ -51,8 +51,25 @@ AJUDA = (
     "Outros comandos:\n"
     "• *estilo* _seu texto_ → conta como você gosta das legendas"
     " (ex.: _estilo sem emoji, tom divertido_)\n"
+    "• *logo* → manda a logo da loja para usar no story\n"
+    "• *cor* _rosa_ ou _#E91E63_ → muda a cor da etiqueta do story\n"
     "• *ajuda* → mostra esta mensagem"
 )
+
+
+PEDIR_LOGO = (
+    "Me manda a logo 🎨\n\n"
+    "O ideal é um *PNG com fundo transparente*, enviado como *documento*"
+    " (📎 > Documento), porque como foto o WhatsApp tira a transparência.\n"
+    "Se só tiver a logo em foto com fundo branco, pode mandar assim mesmo que eu tiro o fundo."
+)
+
+CORES = {
+    "rosa": "#E91E63", "pink": "#E91E63", "vermelho": "#E53935", "laranja": "#FB8C00",
+    "amarelo": "#FFD400", "verde": "#43A047", "azul": "#1E88E5", "roxo": "#8E24AA",
+    "lilás": "#B39DDB", "lilas": "#B39DDB", "preto": "#111111", "branco": "#FFFFFF",
+    "dourado": "#C9A227", "marrom": "#6D4C41", "cinza": "#757575",
+}
 
 
 @dataclass
@@ -101,6 +118,20 @@ class Conversa:
             loja.observacoes = (loja.observacoes + "\n" + texto[7:].strip()).strip()
             self.banco.salvar_loja(loja)
             return ["Anotado! 📝 Vou seguir isso nas próximas legendas."]
+
+        # Identidade visual: logo e cor da marca.
+        if msg.imagem is None and comando == "logo":
+            estado.esperando_logo = True
+            self.banco.salvar_estado(msg.telefone, estado)
+            return [PEDIR_LOGO]
+        if msg.imagem is not None and (estado.esperando_logo or comando == "logo"):
+            return self._salvar_logo(loja, estado, msg.imagem)
+        if msg.imagem is None and comando in {"tirar logo", "remover logo", "sem logo"}:
+            loja.logo_caminho = ""
+            self.banco.salvar_loja(loja)
+            return ["Logo removida. O story volta a mostrar o nome da loja."]
+        if msg.imagem is None and (comando == "cor" or comando.startswith("cor ")):
+            return [self._mudar_cor(loja, comando[4:].strip())]
 
         # Foto nova: começa (ou recomeça) uma legenda.
         if msg.imagem is not None:
@@ -207,6 +238,47 @@ class Conversa:
         self.banco.salvar_estado(loja.telefone, EstadoConversa())
         return ["Postado! ✅\n" + "\n".join(links) + "\n\nQuando quiser, é só mandar a próxima foto 📸"]
 
+    def _salvar_logo(self, loja, estado, dados: bytes) -> list:
+        try:
+            logo = preparar_logo(dados)
+        except Exception as erro:
+            return [f"⚠️ Não consegui abrir essa logo ({erro}). Manda em PNG ou JPG?"]
+        pasta = os.path.join(self.pasta_imagens, "logos")
+        os.makedirs(pasta, exist_ok=True)
+        loja.logo_caminho = os.path.join(pasta, f"{loja.telefone}.png")
+        with open(loja.logo_caminho, "wb") as f:
+            f.write(logo)
+        loja.cor_marca = cor_principal(logo) or loja.cor_marca
+        self.banco.salvar_loja(loja)
+        estado.esperando_logo = False
+        self.banco.salvar_estado(loja.telefone, estado)
+
+        cor = f"Cor da marca: *{loja.cor_marca}*" if loja.cor_marca else "Não achei uma cor marcante na logo"
+        texto = (f"Logo salva ✅ {cor}.\n"
+                 "Para trocar a cor da etiqueta: _cor rosa_ ou _cor #E91E63_. Para tirar a logo: _tirar logo_.")
+        if estado.etapa == "aguardando_aprovacao" and estado.legenda_atual:
+            try:  # já tem um post esperando: mostra o story com a logo nova
+                return [texto, Imagem(self._arte_story(loja, estado), "Story com a sua logo 📲"), MENU_STORY]
+            except Exception:
+                pass
+        return [texto + "\n\nNa próxima foto, responda *4* para ver o story com a logo."]
+
+    def _mudar_cor(self, loja, pedido: str) -> str:
+        if not pedido:
+            atual = loja.cor_marca or "amarelo (padrão)"
+            return f"A cor da etiqueta é *{atual}*. Para mudar: _cor rosa_ ou _cor #E91E63_."
+        cor = CORES.get(pedido.lower())
+        if not cor:
+            codigo = pedido.upper() if pedido.startswith("#") else "#" + pedido.upper()
+            if len(codigo) == 7 and all(c in "0123456789ABCDEF" for c in codigo[1:]):
+                cor = codigo
+        if not cor:
+            return ("Não conheço essa cor 🤔 Tente um nome (" + ", ".join(list(CORES)[:8]) + "...)"
+                    " ou um código como _#E91E63_.")
+        loja.cor_marca = cor
+        self.banco.salvar_loja(loja)
+        return f"Pronto! A etiqueta do story agora é *{cor}* 🎨"
+
     def _arte_story(self, loja, estado) -> str:
         """Monta a arte do story a partir da foto e da legenda atual; devolve o caminho do JPEG."""
         legenda = estado.legenda_atual
@@ -216,6 +288,8 @@ class Conversa:
                 titulo=legenda.get("titulo_story") or legenda.get("produto", ""),
                 preco=legenda.get("preco", ""),
                 assinatura=loja.nome,
+                logo=_ler(loja.logo_caminho),
+                cor=loja.cor_marca,
             )
         caminho = os.path.splitext(estado.imagem_caminho)[0] + "_story.jpg"
         with open(caminho, "wb") as f:
@@ -254,3 +328,11 @@ class Conversa:
 
 def formatar_post(legenda: dict) -> str:
     return f"{legenda['legenda']}\n\n{' '.join(legenda['hashtags'])}"
+
+
+def _ler(caminho: str) -> bytes | None:
+    """Lê um arquivo, ou devolve None se ele não existir (ex.: logo apagada)."""
+    if caminho and os.path.exists(caminho):
+        with open(caminho, "rb") as f:
+            return f.read()
+    return None

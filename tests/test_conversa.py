@@ -194,3 +194,69 @@ def test_story_falha_depois_do_feed_nao_posta_o_feed_de_novo(cenario):
     assert len(publicador.posts) == 1  # o feed não foi repetido
     assert len(publicador.stories) == 1
     assert len(banco.legendas_aprovadas(TEL)) == 1
+
+
+# ---------------------------------------------------------------------------
+# Logo e cor da marca
+# ---------------------------------------------------------------------------
+def logo_rosa_fundo_branco() -> bytes:
+    from PIL import ImageDraw
+    logo = ImagemPIL.new("RGB", (600, 300), "white")
+    ImageDraw.Draw(logo).ellipse((100, 50, 500, 250), fill="#E91E63")
+    saida = io.BytesIO()
+    logo.save(saida, "JPEG")
+    return saida.getvalue()
+
+
+def test_logo_salva_tira_o_fundo_e_acha_a_cor(cenario):
+    conversa, banco, *_ = cenario
+    cadastrar(conversa)
+    assert "documento" in enviar(conversa, "logo")[0]
+    resposta = enviar(conversa, imagem=logo_rosa_fundo_branco())[0]
+    assert "Logo salva" in resposta
+
+    loja = banco.buscar_loja(TEL)
+    logo = ImagemPIL.open(loja.logo_caminho)
+    assert logo.mode == "RGBA" and logo.getpixel((0, 0))[3] == 0  # fundo virou transparente
+    r, g, b = ImagemPIL.new("RGB", (1, 1), loja.cor_marca).getpixel((0, 0))
+    assert r > 180 and g < 80  # rosa
+    assert banco.buscar_estado(TEL).esperando_logo is False
+
+
+def test_logo_com_post_pendente_mostra_o_story(cenario):
+    conversa, *_ = cenario
+    cadastrar(conversa)
+    enviar(conversa, imagem=foto_de_verdade())
+    respostas = enviar(conversa, "logo", imagem=logo_rosa_fundo_branco())
+    assert "Logo salva" in respostas[0] and isinstance(respostas[1], Imagem)
+    assert "Postado" in enviar(conversa, "1")[0]  # o post pendente continua lá
+
+
+def test_comando_cor(cenario):
+    conversa, banco, *_ = cenario
+    cadastrar(conversa)
+    assert "#1E88E5" in enviar(conversa, "cor azul")[0]
+    assert "#00AA00" in enviar(conversa, "cor 00aa00")[0]
+    assert banco.buscar_loja(TEL).cor_marca == "#00AA00"
+    assert "Não conheço" in enviar(conversa, "cor fosforescente")[0]
+
+
+def test_tirar_logo(cenario):
+    conversa, banco, *_ = cenario
+    cadastrar(conversa)
+    enviar(conversa, "logo", imagem=logo_rosa_fundo_branco())
+    enviar(conversa, "tirar logo")
+    assert banco.buscar_loja(TEL).logo_caminho == ""
+
+
+def test_banco_antigo_ganha_as_colunas_novas(tmp_path):
+    import sqlite3
+    caminho = str(tmp_path / "antigo.sqlite3")
+    con = sqlite3.connect(caminho)
+    con.execute("CREATE TABLE lojas (telefone TEXT PRIMARY KEY, nome TEXT, ramo TEXT, cidade TEXT, observacoes TEXT)")
+    con.execute("INSERT INTO lojas VALUES ('1', 'Unicell', 'celulares', 'Rio Brilhante', '')")
+    con.commit()
+    con.close()
+
+    loja = Banco(caminho).buscar_loja("1")
+    assert loja.nome == "Unicell" and loja.logo_caminho == "" and loja.cor_marca == ""
