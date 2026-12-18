@@ -15,7 +15,7 @@ import uuid
 from dataclasses import dataclass
 
 from .aprendizado import montar_estilo
-from .imagem import cor_principal, montar_story, preparar_logo
+from .imagem import MODELOS_STORY, cor_principal, montar_story, preparar_logo
 from .banco import Banco, EstadoConversa, Loja
 from .ia import Gerador
 from .publicador import Publicador
@@ -53,6 +53,8 @@ AJUDA = (
     " (ex.: _estilo sem emoji, tom divertido_)\n"
     "• *logo* → manda a logo da loja para usar no story\n"
     "• *cor* _rosa_ ou _#E91E63_ → muda a cor da etiqueta do story\n"
+    "• *story simples*, *story limpo* ou *story completo* → muda o modelo da arte do story\n"
+    "• *importar legendas* → leio as legendas antigas do seu Instagram para escrever do seu jeito\n"
     "• *ajuda* → mostra esta mensagem"
 )
 
@@ -132,6 +134,18 @@ class Conversa:
             return ["Logo removida. O story volta a mostrar o nome da loja."]
         if msg.imagem is None and (comando == "cor" or comando.startswith("cor ")):
             return [self._mudar_cor(loja, comando[4:].strip())]
+        if msg.imagem is None and comando.startswith("story ") and comando[6:].strip() in MODELOS_STORY:
+            loja.modelo_story = comando[6:].strip()
+            self.banco.salvar_loja(loja)
+            resposta = [f"Pronto! O story agora usa o modelo *{loja.modelo_story}* ✅"]
+            if estado.etapa == "aguardando_aprovacao" and estado.legenda_atual:
+                try:
+                    resposta += [Imagem(self._arte_story(loja, estado), "Prévia do story 📲"), MENU_STORY]
+                except Exception:
+                    pass
+            return resposta
+        if msg.imagem is None and comando in {"importar legendas", "importar", "aprender legendas"}:
+            return [self._importar_legendas(loja)]
 
         # Foto nova: começa (ou recomeça) uma legenda.
         if msg.imagem is not None:
@@ -169,6 +183,12 @@ class Conversa:
             loja.cidade = texto
             estado.etapa = "aguardando_foto"
             resposta = f"Pronto, *{loja.nome}* cadastrada! ✅\n\n{AJUDA}"
+            # Se o Instagram já tem posts, aprende o jeito da loja desde o primeiro post.
+            importadas = self._legendas_do_instagram()
+            if importadas:
+                self.banco.importar_legendas(loja.telefone, importadas)
+                resposta += (f"\n\n📚 Li {len(importadas)} legendas do seu Instagram."
+                             " Vou escrever no mesmo jeito que você já escreve.")
         self.banco.salvar_loja(loja)
         self.banco.salvar_estado(loja.telefone, estado)
         return [resposta]
@@ -263,6 +283,23 @@ class Conversa:
                 pass
         return [texto + "\n\nNa próxima foto, responda *4* para ver o story com a logo."]
 
+    def _legendas_do_instagram(self) -> list[str]:
+        try:
+            return list(getattr(self.publicador, "legendas_antigas", lambda: [])())
+        except Exception:
+            return []
+
+    def _importar_legendas(self, loja) -> str:
+        try:
+            legendas = list(getattr(self.publicador, "legendas_antigas", lambda: [])())
+        except Exception as erro:
+            return f"⚠️ Não consegui ler o seu Instagram ({erro})."
+        if not legendas:
+            return "Não achei legendas no seu Instagram para aprender 🤔 (a conta tem posts com legenda?)"
+        self.banco.importar_legendas(loja.telefone, legendas)
+        return (f"📚 Li {len(legendas)} legendas do seu Instagram ✅\n"
+                "A partir de agora escrevo no mesmo jeito que você já escreve.")
+
     def _mudar_cor(self, loja, pedido: str) -> str:
         if not pedido:
             atual = loja.cor_marca or "amarelo (padrão)"
@@ -290,6 +327,7 @@ class Conversa:
                 assinatura=loja.nome,
                 logo=_ler(loja.logo_caminho),
                 cor=loja.cor_marca,
+                modelo=loja.modelo_story or "simples",
             )
         caminho = os.path.splitext(estado.imagem_caminho)[0] + "_story.jpg"
         with open(caminho, "wb") as f:

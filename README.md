@@ -16,8 +16,9 @@ Para entender a lógica, as decisões e os passos de cada etapa, leia o [DIARIO.
 | 5 | Servidor 24h e várias lojas | ⏳ |
 | 6 | Story com arte (nome do produto e preço na imagem) | ✅ pronto, falta testar no Instagram |
 | 6b | Identidade da loja: logo e cor da marca no story | ✅ pronto, falta testar no WhatsApp |
-| 6c | Importar as legendas antigas do Instagram (a IA já começa no jeito da loja) | ⏳ próxima |
-| 7 | Carrossel (várias fotos num post) | ⏳ |
+| 6c | Importar as legendas antigas do Instagram (a IA já começa no jeito da loja) | ✅ pronto, falta testar |
+| 6d | Modelos de story: simples, limpo e completo | ✅ pronto, falta testar |
+| 7 | Carrossel (várias fotos num post) | ⏳ próxima (pedido de cliente) |
 | 8 | Vídeo e Reels | 📌 prometido: entra depois do carrossel |
 
 ## Como o código está organizado
@@ -133,7 +134,19 @@ O robô posta quando você aprova, se no `.env` estiver `PUBLICADOR=instagram`. 
 | **6** | posta só o story |
 | **0** | cancela |
 
-A arte do story tem o nome da loja em cima, a foto no meio e, embaixo, o nome do produto com o preço numa etiqueta amarela. O preço só aparece se você escreveu junto com a foto (ex.: _capinha R$ 30_); sem preço, a etiqueta diz "Chama no direct!". O story não mostra legenda, por isso o texto vai desenhado na imagem.
+A arte do story tem três modelos (comando **story simples**, **story limpo** ou **story completo**):
+
+| Modelo | Como fica |
+|---|---|
+| **simples** (padrão) | foto na tela toda, sem desfoque; logo no canto; nome e preço embaixo |
+| **limpo** | foto na tela toda e a logo no canto, sem texto |
+| **completo** | fundo desfocado, foto no centro, logo em cima, nome e etiqueta de preço |
+
+No modelo completo, a arte tem o nome da loja em cima, a foto no meio e, embaixo, o nome do produto com o preço numa etiqueta. O preço só aparece se você escreveu junto com a foto (ex.: _capinha R$ 30_); sem preço, a etiqueta diz "Chama no direct!". O story não mostra legenda, por isso o texto vai desenhado na imagem.
+
+### Escrever no jeito da loja
+
+No fim do cadastro, o robô lê as legendas dos últimos posts do Instagram (sem as hashtags) e usa como exemplo. Assim a IA já começa escrevendo parecido com a loja, sem esperar o aprendizado das aprovações. Para ler de novo depois, mande **importar legendas**. Sem histórico, o tom padrão é próximo e descontraído.
 
 ### Logo e cor da marca
 

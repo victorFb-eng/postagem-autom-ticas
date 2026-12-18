@@ -178,6 +178,16 @@ class PublicadorInstagram:
         link = self._publicar_conteiner(image_url=self.hospedagem.enviar(jpeg), media_type="STORIES")
         return link if link.startswith("https://") else "Story publicado (fica no ar por 24 h)"
 
+    def legendas_antigas(self, limite: int = 20) -> list[str]:
+        """Lê as legendas dos últimos posts da conta, já sem as hashtags do final."""
+        posts = self._chamar("GET", f"{self.usuario_id}/media", fields="caption", limit=limite)
+        legendas = []
+        for post in posts.get("data", []):
+            texto = tirar_hashtags_do_fim(post.get("caption") or "")
+            if len(texto) >= 15:  # ignora posts sem legenda ou só com emoji
+                legendas.append(texto)
+        return legendas
+
     def _publicar_conteiner(self, **campos) -> str:
         conteiner = self._chamar("POST", f"{self.usuario_id}/media", **campos)["id"]
         self._esperar_ficar_pronto(conteiner)
@@ -198,3 +208,16 @@ class PublicadorInstagram:
                 raise ErroInstagram(f"O Instagram não conseguiu processar a foto ({status}).")
             time.sleep(self.espera)
         raise ErroInstagram("O Instagram demorou demais para processar a foto. Tente de novo.")
+
+
+def tirar_hashtags_do_fim(legenda: str) -> str:
+    """Tira o bloco de hashtags do fim da legenda (a IA já cuida das hashtags à parte)."""
+    linhas = legenda.strip().splitlines()
+    while linhas and all(p.startswith("#") or p in {".", "-", "•"} for p in linhas[-1].split()):
+        linhas.pop()  # linha só com hashtags (ou vazia)
+    if linhas:
+        palavras = linhas[-1].split()
+        while palavras and palavras[-1].startswith("#"):
+            palavras.pop()
+        linhas[-1] = " ".join(palavras)
+    return "\n".join(linhas).strip()

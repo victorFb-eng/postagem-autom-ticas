@@ -9,9 +9,11 @@ jeitos de resolver (FORMATO_FOTO no .env):
   preto      foto inteira no centro, laterais pretas
   cortar     corta o excesso (em cima e embaixo, ou nos lados) e preenche o post todo
 
-Também monta a arte do story (montar_story): tela em pé 9:16, foto no centro,
-logo (ou nome) da loja em cima e, embaixo, o nome do produto e o preço numa
-etiqueta com a cor da marca.
+Também monta a arte do story (montar_story), em três modelos:
+
+  simples    foto ocupando a tela toda, logo num canto, nome e preço embaixo (padrão)
+  limpo      foto ocupando a tela toda e a logo num canto, sem texto
+  completo   fundo desfocado, foto no centro, logo em cima, nome e etiqueta de preço
 """
 
 import colorsys
@@ -180,8 +182,90 @@ def _cor_do_texto(cor_fundo: str) -> str:
     return "black" if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else "white"
 
 
+MODELOS_STORY = ("simples", "limpo", "completo")
+
+
 def montar_story(dados: bytes, titulo: str, preco: str = "", assinatura: str = "",
-                 logo: bytes | None = None, cor: str = "") -> bytes:
+                 logo: bytes | None = None, cor: str = "", modelo: str = "completo") -> bytes:
+    """Monta a arte do story no modelo escolhido e devolve um JPEG 1080x1920."""
+    if modelo not in MODELOS_STORY:
+        raise ValueError(f"Modelo de story '{modelo}' desconhecido. Use: {', '.join(MODELOS_STORY)}")
+    if modelo == "completo":
+        return _story_completo(dados, titulo, preco, assinatura, logo, cor)
+    return _story_foto_inteira(dados, titulo, preco, assinatura, logo, cor,
+                               com_texto=(modelo == "simples"))
+
+
+def _story_foto_inteira(dados, titulo, preco, assinatura, logo, cor, com_texto: bool) -> bytes:
+    """A foto ocupa a tela toda, sem desfoque. Logo num canto e, se pedido, nome e preço embaixo."""
+    foto = ImageOps.exif_transpose(Image.open(io.BytesIO(dados))).convert("RGB")
+    cor = cor or COR_ETIQUETA
+
+    if foto.width / foto.height <= 0.8:
+        # Foto em pé (a maioria das fotos de celular): preenche a tela, cortando só as sobras.
+        tela = ImageOps.fit(foto, STORY, Image.LANCZOS)
+    else:
+        # Foto deitada: cortar estragaria o produto. Fica inteira, sobre um fundo liso.
+        tela = Image.new("RGB", STORY, "white")
+        foto.thumbnail((STORY[0], STORY[1]), Image.LANCZOS)
+        tela.paste(foto, (0, (STORY[1] - foto.height) // 2))
+    desenho = ImageDraw.Draw(tela)
+
+    # Logo no canto de cima, numa plaquinha branca (aparece em qualquer foto).
+    if logo:
+        imagem_logo = Image.open(io.BytesIO(logo)).convert("RGBA")
+        imagem_logo.thumbnail((300, 110), Image.LANCZOS)
+        folga, x, y = 18, 60, MARGEM_TOPO
+        desenho.rounded_rectangle((x, y, x + imagem_logo.width + 2 * folga, y + imagem_logo.height + 2 * folga),
+                                  radius=22, fill="white")
+        tela.paste(imagem_logo, (x + folga, y + folga), imagem_logo)
+    elif com_texto and _sem_emoji(assinatura):
+        _texto_com_sombra(tela, (60, MARGEM_TOPO), _sem_emoji(assinatura).upper(), _fonte(44))
+
+    if com_texto:
+        titulo_linhas, fonte_titulo = _quebrar_linhas(desenho, _sem_emoji(titulo), STORY[0] - 120, 72)
+        preco = _sem_emoji(preco)
+        altura_texto = len(titulo_linhas) * (fonte_titulo.size + 14) + (150 if preco else 0)
+        topo = STORY[1] - MARGEM_BAIXO - altura_texto
+
+        # Escurece só o pé da foto, em degradê, para o texto branco aparecer (sem desfocar nada).
+        _escurecer_embaixo(tela, topo - 220)
+        desenho = ImageDraw.Draw(tela)
+        y = topo
+        for linha in titulo_linhas:
+            _texto_com_sombra(tela, (60, y), linha, fonte_titulo)
+            y += fonte_titulo.size + 14
+        if preco:
+            fonte_preco = _fonte(80)
+            caixa = desenho.textbbox((0, 0), preco, font=fonte_preco)
+            largura, altura = caixa[2] - caixa[0] + 70, caixa[3] - caixa[1] + 44
+            y += 20
+            desenho.rounded_rectangle((60, y, 60 + largura, y + altura), radius=altura // 2, fill=cor)
+            desenho.text((60 + 35 - caixa[0], y + 22 - caixa[1]), preco, font=fonte_preco, fill=_cor_do_texto(cor))
+
+    saida = io.BytesIO()
+    tela.save(saida, "JPEG", quality=92)
+    return saida.getvalue()
+
+
+def _escurecer_embaixo(tela: Image.Image, inicio: int):
+    """Degradê de transparente a preto suave, do ponto 'inicio' até o fim da tela."""
+    inicio = max(0, inicio)
+    altura = STORY[1] - inicio
+    mascara = Image.linear_gradient("L").resize((STORY[0], altura)).point(lambda v: int(v * 0.65))
+    tela.paste(Image.new("RGB", (STORY[0], altura), "black"), (0, inicio), mascara)
+
+
+def _texto_com_sombra(tela: Image.Image, posicao, texto: str, fonte):
+    desenho = ImageDraw.Draw(tela)
+    x, y = posicao
+    caixa = desenho.textbbox((0, 0), texto, font=fonte)
+    desenho.text((x + 3 - caixa[0], y + 3 - caixa[1]), texto, font=fonte, fill=(0, 0, 0))
+    desenho.text((x - caixa[0], y - caixa[1]), texto, font=fonte, fill="white")
+
+
+def _story_completo(dados: bytes, titulo: str, preco: str = "", assinatura: str = "",
+                    logo: bytes | None = None, cor: str = "") -> bytes:
     """Monta a arte do story e devolve um JPEG 1080x1920.
 
     titulo: nome do produto (ex.: "iPhone 15 Pro")

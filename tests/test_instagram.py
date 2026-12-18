@@ -221,3 +221,27 @@ def test_erro_mostra_codigos_e_dica():
     from app.instagram import _explicar_erro
     texto = _explicar_erro({"message": "API access blocked.", "code": 200}, "")
     assert "API access blocked" in texto and "código 200" in texto and "Dica" in texto
+
+
+@pytest.mark.parametrize("modelo", ["simples", "limpo", "completo"])
+@pytest.mark.parametrize("tamanho", [(900, 1600), (1600, 900)])
+def test_modelos_de_story(modelo, tamanho):
+    from app.imagem import montar_story
+    arte = montar_story(foto(*tamanho), "Capinha", "R$ 30", "Unicell", modelo=modelo)
+    assert Image.open(io.BytesIO(arte)).size == (1080, 1920)
+
+
+def test_tirar_hashtags_do_fim():
+    from app.instagram import tirar_hashtags_do_fim
+    legenda = "Chegou novidade! 🔥\nChama no direct #promo\n.\n.\n#celular #riobrilhante"
+    assert tirar_hashtags_do_fim(legenda) == "Chegou novidade! 🔥\nChama no direct"
+
+
+def test_legendas_antigas():
+    class Api(InstagramFalso):
+        def __call__(self, request):
+            if request.url.path.endswith("/17841/media") and request.method == "GET":
+                return httpx.Response(200, json={"data": [
+                    {"caption": "Capinha nova chegando 😍 #capinha"}, {"caption": "🔥"}, {}]})
+            return super().__call__(request)
+    assert montar(Api()).legendas_antigas() == ["Capinha nova chegando 😍"]

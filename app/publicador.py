@@ -20,6 +20,10 @@ class Publicador(Protocol):
         """Publica um story com a arte já pronta (JPEG 1080x1920)."""
         ...
 
+    def legendas_antigas(self, limite: int = 20) -> list[str]:
+        """Legendas dos posts que a conta já tem (para a IA aprender o jeito da loja)."""
+        ...
+
 
 class PublicadorFake:
     def __init__(self, pasta: str = "saida"):
@@ -34,6 +38,9 @@ class PublicadorFake:
         with open(os.path.join(destino, "legenda.txt"), "w", encoding="utf-8") as f:
             f.write(texto)
         return destino
+
+    def legendas_antigas(self, limite: int = 20) -> list[str]:
+        return []  # o publicador falso não tem Instagram para ler
 
     def publicar_story(self, imagem_caminho: str) -> str:
         destino = os.path.join(self.pasta, datetime.now().strftime("%Y%m%d-%H%M%S") + "-story")

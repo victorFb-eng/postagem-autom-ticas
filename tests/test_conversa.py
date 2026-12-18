@@ -260,3 +260,39 @@ def test_banco_antigo_ganha_as_colunas_novas(tmp_path):
 
     loja = Banco(caminho).buscar_loja("1")
     assert loja.nome == "Unicell" and loja.logo_caminho == "" and loja.cor_marca == ""
+
+
+# ---------------------------------------------------------------------------
+# Modelos de story e legendas antigas
+# ---------------------------------------------------------------------------
+def test_modelo_do_story(cenario):
+    conversa, banco, *_ = cenario
+    cadastrar(conversa)
+    assert banco.buscar_loja(TEL).modelo_story == "simples"  # padrão
+    enviar(conversa, imagem=foto_de_verdade())
+    respostas = enviar(conversa, "story limpo")
+    assert "limpo" in respostas[0] and isinstance(respostas[1], Imagem)
+    assert banco.buscar_loja(TEL).modelo_story == "limpo"
+
+
+class PublicadorComLegendas(PublicadorDeTeste):
+    def legendas_antigas(self, limite=20):
+        return ["Chegou capinha nova, bora garantir a sua!! 🔥", "Película 3D é aqui, chama no zap 📲"]
+
+
+def test_cadastro_importa_legendas_antigas(cenario):
+    conversa, banco, gerador, _ = cenario
+    conversa.publicador = PublicadorComLegendas()
+    assert "Li 2 legendas" in cadastrar(conversa)[0]
+    enviar(conversa, imagem=b"foto")
+    assert "bora garantir a sua" in gerador.chamadas[-1]["estilo"]
+
+
+def test_comando_importar_legendas_nao_duplica(cenario):
+    conversa, banco, *_ = cenario
+    cadastrar(conversa)  # publicador de teste sem legendas antigas
+    assert "Não achei" in enviar(conversa, "importar legendas")[0]
+    conversa.publicador = PublicadorComLegendas()
+    enviar(conversa, "importar legendas")
+    enviar(conversa, "importar legendas")
+    assert len(banco.legendas_importadas(TEL)) == 2

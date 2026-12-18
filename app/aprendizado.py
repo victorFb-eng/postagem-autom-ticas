@@ -22,6 +22,15 @@ def montar_estilo(banco: Banco, loja: Loja) -> str:
             " antigo). Eles mostram o gosto da loja; aplique-os de primeira:\n" + lista
         )
 
+    antigas = banco.legendas_importadas(loja.telefone)
+    if antigas:
+        exemplos = "\n\n".join(f"- {a}" for a in antigas)
+        partes.append(
+            "Legendas que a própria loja escreveu no Instagram antes de usar o sistema. É o jeito"
+            " dela de escrever: imite o tom, o tamanho, os emojis e o jeito de chamar o cliente"
+            " (mas não copie frases):\n" + exemplos
+        )
+
     aprovadas = banco.legendas_aprovadas(loja.telefone)
     if aprovadas:
         exemplos = "\n\n".join(
@@ -33,5 +42,6 @@ def montar_estilo(banco: Banco, loja: Loja) -> str:
         )
 
     if not partes:
-        return "Esta loja ainda não tem histórico. Use um tom simpático e comercial, equilibrado."
+        return ("Esta loja ainda não tem histórico. Use um tom próximo e descontraído,"
+                " com frases curtas, como uma loja de bairro falando com os clientes.")
     return "\n\n".join(partes)

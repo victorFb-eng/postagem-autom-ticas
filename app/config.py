@@ -25,4 +25,4 @@ INSTAGRAM_USUARIO_ID = os.getenv("INSTAGRAM_USUARIO_ID", "").strip()  # vazio = 
 INSTAGRAM_VERSAO_API = os.getenv("INSTAGRAM_VERSAO_API", "").strip()  # ex.: v25.0; vazio = padrão
 IMGBB_API_KEY = os.getenv("IMGBB_API_KEY", "").strip()
 # Como encaixar a foto no formato do Instagram: desfocado, branco, preto ou cortar.
-FORMATO_FOTO = os.getenv("FORMATO_FOTO", "desfocado").strip().lower()
+FORMATO_FOTO = os.getenv("FORMATO_FOTO", "cortar").strip().lower()

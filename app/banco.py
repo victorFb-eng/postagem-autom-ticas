@@ -21,6 +21,7 @@ class Loja:
     observacoes: str = ""  # preferências que a própria loja escreveu
     logo_caminho: str = ""  # PNG da logo, usado na arte do story
     cor_marca: str = ""     # ex.: "#E91E63"; tirada da logo ou escolhida com o comando "cor"
+    modelo_story: str = "simples"  # simples, limpo ou completo (ver app/imagem.py)
 
 
 @dataclass
@@ -62,29 +63,32 @@ class Banco:
                 produto TEXT,
                 legenda TEXT,
                 hashtags TEXT,
-                acao TEXT NOT NULL,   -- 'aprovada', 'ajuste', 'rejeitada'
+                acao TEXT NOT NULL,   -- 'aprovada', 'ajuste', 'rejeitada', 'importada'
                 comentario TEXT       -- o pedido de ajuste, quando houver
             );
             """
         )
         # Bancos criados antes da logo não têm estas colunas: acrescenta sem apagar nada.
         colunas = {linha[1] for linha in self.con.execute("PRAGMA table_info(lojas)")}
-        for coluna in ("logo_caminho", "cor_marca"):
+        for coluna, padrao in (("logo_caminho", ""), ("cor_marca", ""), ("modelo_story", "simples")):
             if coluna not in colunas:
-                self.con.execute(f"ALTER TABLE lojas ADD COLUMN {coluna} TEXT DEFAULT ''")
+                self.con.execute(f"ALTER TABLE lojas ADD COLUMN {coluna} TEXT DEFAULT '{padrao}'")
         self.con.commit()
 
     # ---------- lojas ----------
     def buscar_loja(self, telefone: str) -> Loja | None:
         linha = self.con.execute("SELECT * FROM lojas WHERE telefone = ?", (telefone,)).fetchone()
-        return Loja(**{k: v or "" for k, v in dict(linha).items()}) if linha else None
+        if not linha:
+            return None
+        dados = {k: v for k, v in dict(linha).items() if v is not None}
+        return Loja(**dados)
 
     def salvar_loja(self, loja: Loja):
         self.con.execute(
-            "INSERT OR REPLACE INTO lojas (telefone, nome, ramo, cidade, observacoes, logo_caminho, cor_marca)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO lojas (telefone, nome, ramo, cidade, observacoes,"
+            " logo_caminho, cor_marca, modelo_story) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (loja.telefone, loja.nome, loja.ramo, loja.cidade, loja.observacoes,
-             loja.logo_caminho, loja.cor_marca),
+             loja.logo_caminho, loja.cor_marca, loja.modelo_story),
         )
         self.con.commit()
 
@@ -124,6 +128,25 @@ class Banco:
             " WHERE telefone = ? AND acao = 'aprovada' ORDER BY id DESC LIMIT ?",
             (telefone, limite),
         ).fetchall()
+
+    def importar_legendas(self, telefone: str, legendas: list[str]) -> int:
+        """Guarda as legendas antigas do Instagram da loja (substitui uma importação anterior)."""
+        self.con.execute("DELETE FROM historico WHERE telefone = ? AND acao = 'importada'", (telefone,))
+        for legenda in legendas:
+            self.con.execute(
+                "INSERT INTO historico (telefone, legenda, acao) VALUES (?, ?, 'importada')",
+                (telefone, legenda),
+            )
+        self.con.commit()
+        return len(legendas)
+
+    def legendas_importadas(self, telefone: str, limite: int = 6) -> list[str]:
+        linhas = self.con.execute(
+            "SELECT legenda FROM historico WHERE telefone = ? AND acao = 'importada'"
+            " ORDER BY id LIMIT ?",
+            (telefone, limite),
+        ).fetchall()
+        return [l[0] for l in linhas]
 
     def ajustes_recentes(self, telefone: str, limite: int = 15) -> list[str]:
         linhas = self.con.execute(

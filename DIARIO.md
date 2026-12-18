@@ -235,6 +235,18 @@ A pergunta foi: dá para a IA "salvar" o estilo visual da loja, com logo e tudo?
 
 O que a IA **não** consegue é recriar com fidelidade uma arte feita no Canva ou adivinhar a fonte da loja. Para isso, a ideia futura é a **moldura**: um PNG com o layout da loja e um espaço vazio onde o robô encaixa a foto.
 
+### O que o primeiro cliente achou
+
+Na primeira apresentação, o retorno foi:
+
+1. **A legenda estava formal demais.** O aprendizado só começa depois de algumas aprovações, então no início a IA escrevia "certinho". Duas mudanças: o tom padrão agora é próximo e descontraído, e o robô **lê as legendas antigas do Instagram da loja** no fim do cadastro (`legendas_antigas` em `app/instagram.py`). Essas legendas entram no estilo como "o jeito da loja escrever", então a IA já começa parecida com ela. As hashtags do fim são tiradas antes (`tirar_hashtags_do_fim`), porque a IA cuida delas à parte.
+2. **A arte do story estava carregada.** O cliente queria algo simples: a foto, a logo e o texto, sem desfoque. Surgiram os **modelos de story**. O padrão virou o **simples**: foto na tela toda, logo num canto sobre uma plaquinha branca e, embaixo, nome e preço. Para o texto aparecer sem desfocar nada, só o pé da foto é escurecido em degradê. O **limpo** tem só a foto e a logo, e o **completo** é a arte antiga. Foto deitada não é cortada (estragaria o produto): fica inteira sobre fundo branco.
+3. **Carrossel** também foi pedido, e virou a próxima etapa.
+
+O formato padrão da foto do feed também mudou de "desfocado" para **cortar**, pelo mesmo motivo.
+
+Na mesma demonstração, a Meta respondeu "API access blocked" ao postar um story. Voltou sozinho pouco depois, sem mudança no código; a causa não foi confirmada. As mensagens de erro passaram a mostrar o código da Meta e uma dica do que fazer. Lição: em demonstração, mostrar a **prévia** (opção 4) em vez de postar ao vivo.
+
 ---
 
 ## Ambiente de desenvolvimento: problemas e soluções
@@ -271,7 +283,7 @@ O que a IA **não** consegue é recriar com fidelidade uma arte feita no Canva o
 5. Análise do app pela Meta, para sair do modo de teste.
 6. ~~Story com arte.~~ Feito (falta o teste real no Instagram).
 7. ~~Logo e cor da marca no story.~~ Feito (falta o teste real).
-8. **Importar as legendas antigas** do Instagram da loja, para a IA já começar escrevendo no jeito dela.
+8. ~~Importar as legendas antigas~~ e ~~modelos de story~~. Feito (falta o teste real).
 9. **Moldura** personalizada (PNG com o layout da loja).
-10. **Carrossel**: várias fotos seguidas viram um post só.
+10. **Carrossel** (pedido de cliente): várias fotos seguidas viram um post só.
 11. **Vídeo e Reels** (prometido): a IA analisa um quadro do vídeo e o robô posta como Reels.
