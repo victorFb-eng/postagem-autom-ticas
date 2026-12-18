@@ -18,7 +18,7 @@ from .ia import INSTRUCOES, Legenda, _limpar_hashtags, _montar_pedido
 FORMATO_JSON = """
 
 Responda SOMENTE com um JSON neste formato, sem texto antes ou depois:
-{"produto": "...", "legenda": "...", "hashtags": ["#...", "#..."]}"""
+{"produto": "...", "legenda": "...", "hashtags": ["#...", "#..."], "titulo_story": "...", "preco": ""}"""
 
 
 class GeradorCompativel:

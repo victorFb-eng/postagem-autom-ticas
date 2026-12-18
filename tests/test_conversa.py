@@ -120,3 +120,77 @@ def test_falha_ao_postar_nao_perde_legenda(cenario):
     enviar(conversa, imagem=b"foto")
     assert "Não consegui postar" in enviar(conversa, "1")[0]
     assert banco.buscar_estado(TEL).etapa == "aguardando_aprovacao"
+
+
+# ---------------------------------------------------------------------------
+# Story
+# ---------------------------------------------------------------------------
+import io
+
+from PIL import Image as ImagemPIL
+
+from app.conversa import Imagem
+
+
+def foto_de_verdade() -> bytes:
+    saida = io.BytesIO()
+    ImagemPIL.new("RGB", (900, 1600), "white").save(saida, "PNG")
+    return saida.getvalue()
+
+
+class PublicadorComStory(PublicadorDeTeste):
+    def __init__(self, story_falha=False):
+        super().__init__()
+        self.stories = []
+        self.story_falha = story_falha
+
+    def publicar_story(self, imagem_caminho):
+        if self.story_falha:
+            raise RuntimeError("story fora do ar")
+        self.stories.append(imagem_caminho)
+        return "Story publicado"
+
+
+def test_ver_arte_do_story(cenario):
+    conversa, *_ = cenario
+    cadastrar(conversa)
+    enviar(conversa, "capinha R$ 30", imagem=foto_de_verdade())
+    respostas = enviar(conversa, "4")
+    assert isinstance(respostas[0], Imagem)
+    assert ImagemPIL.open(respostas[0].caminho).size == (1080, 1920)
+    assert "só o story" in respostas[1]
+
+
+def test_feed_e_story(cenario):
+    conversa, banco, *_ = cenario
+    conversa.publicador = publicador = PublicadorComStory()
+    cadastrar(conversa)
+    enviar(conversa, imagem=foto_de_verdade())
+    final = enviar(conversa, "5")
+    assert "Feed: https://instagram.com/p/teste" in final[0] and "Story: Story publicado" in final[0]
+    assert len(publicador.posts) == 1 and len(publicador.stories) == 1
+    assert len(banco.legendas_aprovadas(TEL)) == 1
+
+
+def test_so_story(cenario):
+    conversa, *_ = cenario
+    conversa.publicador = publicador = PublicadorComStory()
+    cadastrar(conversa)
+    enviar(conversa, imagem=foto_de_verdade())
+    assert "Postado" in enviar(conversa, "6")[0]
+    assert publicador.posts == [] and len(publicador.stories) == 1
+
+
+def test_story_falha_depois_do_feed_nao_posta_o_feed_de_novo(cenario):
+    conversa, banco, *_ = cenario
+    conversa.publicador = publicador = PublicadorComStory(story_falha=True)
+    cadastrar(conversa)
+    enviar(conversa, imagem=foto_de_verdade())
+    resposta = enviar(conversa, "5")[0]
+    assert "Feed postado" in resposta and "story falhou" in resposta
+
+    publicador.story_falha = False
+    assert "Postado" in enviar(conversa, "6")[0]
+    assert len(publicador.posts) == 1  # o feed não foi repetido
+    assert len(publicador.stories) == 1
+    assert len(banco.legendas_aprovadas(TEL)) == 1

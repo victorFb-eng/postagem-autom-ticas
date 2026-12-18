@@ -13,6 +13,9 @@ Como funciona:
 3. Cria um "contêiner" com o link da foto e a legenda (POST /{id}/media).
 4. Publica o contêiner (POST /{id}/media_publish).
 5. Busca o link do post para mandar de volta no WhatsApp.
+
+O story segue o mesmo caminho, com media_type=STORIES e sem legenda (o story
+não mostra legenda: o texto vai desenhado na arte, feita em app/imagem.py).
 """
 
 import time
@@ -147,10 +150,16 @@ class PublicadorInstagram:
     def publicar(self, imagem_caminho: str, texto: str) -> str:
         with open(imagem_caminho, "rb") as f:
             jpeg = preparar_para_instagram(f.read(), self.formato_foto)
-        link_da_foto = self.hospedagem.enviar(jpeg)
+        return self._publicar_conteiner(image_url=self.hospedagem.enviar(jpeg), caption=texto)
 
-        conteiner = self._chamar("POST", f"{self.usuario_id}/media",
-                                 image_url=link_da_foto, caption=texto)["id"]
+    def publicar_story(self, imagem_caminho: str) -> str:
+        with open(imagem_caminho, "rb") as f:
+            jpeg = f.read()  # a arte do story já sai pronta (JPEG 1080x1920)
+        link = self._publicar_conteiner(image_url=self.hospedagem.enviar(jpeg), media_type="STORIES")
+        return link if link.startswith("https://") else "Story publicado (fica no ar por 24 h)"
+
+    def _publicar_conteiner(self, **campos) -> str:
+        conteiner = self._chamar("POST", f"{self.usuario_id}/media", **campos)["id"]
         self._esperar_ficar_pronto(conteiner)
         post = self._chamar("POST", f"{self.usuario_id}/media_publish", creation_id=conteiner)["id"]
 

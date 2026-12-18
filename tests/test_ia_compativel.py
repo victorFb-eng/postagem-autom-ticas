@@ -31,7 +31,9 @@ def test_gera_legenda_e_tenta_de_novo_se_vier_fora_do_formato():
 
     legenda = gerador.gerar(b"img", "image/png", LOJA, "tom divertido", "R$ 3.000")
 
-    assert legenda == {"produto": "iPhone branco", "legenda": "Chegou!", "hashtags": ["#iphone", "#Apple"]}
+    # Sem "titulo_story" e "preco" na resposta, os dois ficam vazios (a arte usa o "produto").
+    assert legenda == {"produto": "iPhone branco", "legenda": "Chegou!", "hashtags": ["#iphone", "#Apple"],
+                       "titulo_story": "", "preco": ""}
     assert len(enviados) == 2  # a primeira resposta veio errada
     conteudo = enviados[0]["messages"][1]["content"]
     assert conteudo[1]["image_url"]["url"].startswith("data:image/png;base64,")

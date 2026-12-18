@@ -196,3 +196,22 @@ def test_reserva_junta_os_erros_se_todas_falharem():
     hospedagem = HospedagemComReserva([HospedagemImgBB("CHAVE", http), HospedagemLitterbox(http)])
     with pytest.raises(ErroInstagram, match="ImgBB.*Litterbox"):
         hospedagem.enviar(b"jpeg")
+
+
+def test_publicar_story(tmp_path):
+    from app.imagem import montar_story
+    caminho = tmp_path / "story.jpg"
+    caminho.write_bytes(montar_story(foto(900, 1600), "iPhone 15 Pro", "R$ 4.999", "Unicell"))
+    api = InstagramFalso()
+
+    montar(api).publicar_story(str(caminho))
+
+    criar = api.chamadas[2][3]
+    assert criar["media_type"] == "STORIES"
+    assert "caption" not in criar
+
+
+def test_arte_do_story_tem_o_tamanho_certo_e_aguenta_emoji():
+    from app.imagem import montar_story
+    arte = montar_story(foto(1600, 900), "Unha decorada 💅✨ com um nome bem comprido que não cabe", "", "Studio 💖")
+    assert Image.open(io.BytesIO(arte)).size == (1080, 1920)

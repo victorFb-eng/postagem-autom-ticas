@@ -34,13 +34,18 @@ obedeça sempre.
 - Hashtags: entre 8 e 15, relevantes para o produto. Misture hashtags do nicho, algumas \
 mais populares e, se a cidade for informada, algumas locais (ex.: #modafeira para Feira de \
 Santana). Sem espaços nem acentos dentro da hashtag. Não repita hashtags.
-- Não coloque as hashtags dentro do campo da legenda."""
+- Não coloque as hashtags dentro do campo da legenda.
+- Para a arte do story: "titulo_story" é o nome curto do produto ou serviço (até 30 \
+letras, sem emoji). "preco" é o preço exatamente como o lojista informou, no formato \
+"R$ 4.999" ou "R$ 89,90"; deixe vazio se ele não informou preço."""
 
 
 class Legenda(BaseModel):
     produto: str = Field(description="O que aparece na foto, em poucas palavras.")
     legenda: str = Field(description="Texto do post, sem as hashtags.")
     hashtags: list[str] = Field(description="Hashtags, cada uma começando com #.")
+    titulo_story: str = Field(default="", description="Nome curto para a arte do story, sem emoji.")
+    preco: str = Field(default="", description="Preço informado pelo lojista (ex.: R$ 89,90) ou vazio.")
 
 
 class Gerador(Protocol):

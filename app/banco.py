@@ -29,6 +29,7 @@ class EstadoConversa:
     texto_do_lojista: str = ""  # o que veio escrito junto com a foto
     legenda_atual: dict | None = None
     ajustes_pedidos: list[str] = field(default_factory=list)
+    link_feed: str = ""  # preenchido se o feed já foi postado e falta só o story
 
 
 class Banco:

@@ -6,6 +6,8 @@ mensagem (texto e/ou imagem) e devolve a lista de respostas a enviar.
 Etapas da conversa:
   cadastro_nome -> cadastro_ramo -> cadastro_cidade   (só na primeira vez)
   aguardando_foto -> aguardando_aprovacao -> (posta) -> aguardando_foto
+
+As respostas são textos ou Imagem (ex.: a prévia da arte do story).
 """
 
 import os
@@ -13,20 +15,34 @@ import uuid
 from dataclasses import dataclass
 
 from .aprendizado import montar_estilo
+from .imagem import montar_story
 from .banco import Banco, EstadoConversa, Loja
 from .ia import Gerador
 from .publicador import Publicador
 
-APROVAR = {"1", "ok", "sim", "s", "aprovar", "aprovado", "aprovo", "posta", "postar", "pode postar"}
+APROVAR = {"1", "ok", "sim", "s", "aprovar", "aprovado", "aprovo", "posta", "postar", "pode postar", "feed"}
+VER_STORY = {"4", "story", "ver story", "ver o story", "arte"}
+FEED_E_STORY = {"5", "os dois", "feed e story", "feed + story", "tudo"}
+SO_STORY = {"6", "so story", "só story", "so o story", "só o story"}
 OUTRA = {"3", "outra", "outra legenda", "nova", "refazer"}
 CANCELAR = {"0", "cancelar", "cancela", "deixa", "esquece"}
 AJUSTAR = {"2", "ajustar", "ajusta", "mudar", "editar"}
 
 MENU = (
-    "*1* ✅ Aprovar e postar\n"
+    "*1* ✅ Aprovar e postar no feed\n"
     "*2* ✏️ Ajustar (ou já escreva o que mudar, ex.: _mais curta, sem emoji_)\n"
     "*3* 🔄 Outra legenda\n"
+    "*4* 📲 Ver a arte do story\n"
+    "*5* 🚀 Postar no feed + story\n"
+    "*6* 📱 Postar só o story\n"
     "*0* ❌ Cancelar"
+)
+
+MENU_STORY = (
+    "*5* 🚀 Postar no feed + story\n"
+    "*6* 📱 Postar só o story\n"
+    "*1* ✅ Só o feed\n"
+    "Ou escreva o que mudar (ex.: _preço R$ 4.999_, _nome iPhone 15 Pro_)."
 )
 
 AJUDA = (
@@ -37,6 +53,13 @@ AJUDA = (
     " (ex.: _estilo sem emoji, tom divertido_)\n"
     "• *ajuda* → mostra esta mensagem"
 )
+
+
+@dataclass
+class Imagem:
+    """Uma resposta com imagem (o WhatsApp manda como foto, com a legenda embaixo)."""
+    caminho: str
+    legenda: str = ""
 
 
 @dataclass
@@ -56,7 +79,7 @@ class Conversa:
         self.pasta_imagens = pasta_imagens
 
     # ------------------------------------------------------------------
-    def receber(self, msg: Mensagem) -> list[str]:
+    def receber(self, msg: Mensagem) -> list:
         texto = (msg.texto or "").strip()
         comando = texto.lower().rstrip("!. ")
         loja = self.banco.buscar_loja(msg.telefone)
@@ -82,7 +105,10 @@ class Conversa:
         # Foto nova: começa (ou recomeça) uma legenda.
         if msg.imagem is not None:
             if estado.etapa == "aguardando_aprovacao" and estado.legenda_atual:
-                self.banco.registrar(msg.telefone, estado.legenda_atual, "rejeitada", "trocou a foto")
+                if estado.link_feed:  # feed já postado, o story é que ficou para trás
+                    self.banco.registrar(msg.telefone, estado.legenda_atual, "aprovada")
+                else:
+                    self.banco.registrar(msg.telefone, estado.legenda_atual, "rejeitada", "trocou a foto")
             estado = EstadoConversa(
                 etapa="aguardando_aprovacao",
                 imagem_caminho=self._salvar_imagem(msg.imagem, msg.tipo_imagem),
@@ -120,16 +146,23 @@ class Conversa:
         legenda = estado.legenda_atual
 
         if comando in APROVAR:
-            texto_final = formatar_post(legenda)
+            return self._postar(loja, estado, feed=True, story=False)
+        if comando in FEED_E_STORY:
+            return self._postar(loja, estado, feed=True, story=True)
+        if comando in SO_STORY:
+            return self._postar(loja, estado, feed=False, story=True)
+        if comando in VER_STORY:
             try:
-                link = self.publicador.publicar(estado.imagem_caminho, texto_final)
-            except Exception as erro:  # não perde a legenda se a postagem falhar
-                return [f"⚠️ Não consegui postar agora ({erro}). Responda *1* para tentar de novo."]
-            self.banco.registrar(loja.telefone, legenda, "aprovada")
-            self.banco.salvar_estado(loja.telefone, EstadoConversa())
-            return [f"Postado! ✅\n{link}\n\nQuando quiser, é só mandar a próxima foto 📸"]
+                caminho = self._arte_story(loja, estado)
+            except Exception as erro:
+                return [f"⚠️ Não consegui montar a arte do story ({erro})."]
+            return [Imagem(caminho, "Prévia do story 📲"), MENU_STORY]
 
         if comando in CANCELAR:
+            if estado.link_feed:  # o feed já foi; desiste só do story
+                self.banco.registrar(loja.telefone, legenda, "aprovada")
+                self.banco.salvar_estado(loja.telefone, EstadoConversa())
+                return ["Ok, ficou só no feed ✅. Quando quiser, manda outra foto 📸"]
             self.banco.registrar(loja.telefone, legenda, "rejeitada", "cancelou")
             self.banco.salvar_estado(loja.telefone, EstadoConversa())
             return ["Cancelado. Quando quiser, manda outra foto 📸"]
@@ -146,6 +179,48 @@ class Conversa:
         self.banco.registrar(loja.telefone, legenda, "ajuste", texto)
         estado.ajustes_pedidos.append(texto)
         return self._gerar_e_mostrar(loja, estado, nova_abordagem=False)
+
+    def _postar(self, loja, estado, feed: bool, story: bool) -> list[str]:
+        """Posta no feed e/ou no story. Se algo falhar, guarda a legenda para tentar de novo."""
+        if feed and not estado.link_feed:
+            try:
+                estado.link_feed = self.publicador.publicar(estado.imagem_caminho, formatar_post(estado.legenda_atual))
+            except Exception as erro:  # não perde a legenda se a postagem falhar
+                opcao = "5" if story else "1"
+                return [f"⚠️ Não consegui postar agora ({erro}). Responda *{opcao}* para tentar de novo."]
+            self.banco.salvar_estado(loja.telefone, estado)
+
+        links = []
+        if estado.link_feed and (feed or story):
+            links.append(estado.link_feed if not story else f"Feed: {estado.link_feed}")
+        if story:
+            try:
+                link_story = self.publicador.publicar_story(self._arte_story(loja, estado))
+            except Exception as erro:
+                if estado.link_feed:
+                    return [f"Feed postado ✅\n{estado.link_feed}\n\n⚠️ Mas o story falhou ({erro}).\n"
+                            "Responda *6* para tentar o story de novo, ou *0* para deixar só o feed."]
+                return [f"⚠️ Não consegui postar o story ({erro}). Responda *6* para tentar de novo."]
+            links.append(f"Story: {link_story}" if estado.link_feed else link_story)
+
+        self.banco.registrar(loja.telefone, estado.legenda_atual, "aprovada")
+        self.banco.salvar_estado(loja.telefone, EstadoConversa())
+        return ["Postado! ✅\n" + "\n".join(links) + "\n\nQuando quiser, é só mandar a próxima foto 📸"]
+
+    def _arte_story(self, loja, estado) -> str:
+        """Monta a arte do story a partir da foto e da legenda atual; devolve o caminho do JPEG."""
+        legenda = estado.legenda_atual
+        with open(estado.imagem_caminho, "rb") as f:
+            arte = montar_story(
+                f.read(),
+                titulo=legenda.get("titulo_story") or legenda.get("produto", ""),
+                preco=legenda.get("preco", ""),
+                assinatura=loja.nome,
+            )
+        caminho = os.path.splitext(estado.imagem_caminho)[0] + "_story.jpg"
+        with open(caminho, "wb") as f:
+            f.write(arte)
+        return caminho
 
     def _gerar_e_mostrar(self, loja, estado, nova_abordagem: bool = False) -> list[str]:
         with open(estado.imagem_caminho, "rb") as f:

@@ -5,4 +5,4 @@ pytest>=8
 neonize>=0.12  # WhatsApp não oficial, só para testes
 openai>=1.0  # cliente para Groq e Grok (mesmo formato da API da OpenAI)
 httpx>=0.27  # chamadas para o Instagram e o ImgBB
-pillow>=10  # prepara a foto para o Instagram
+pillow>=10.1  # prepara a foto para o Instagram

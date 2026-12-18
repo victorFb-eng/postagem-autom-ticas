@@ -196,6 +196,36 @@ O painel da Meta pode gerar dois tipos de token, e o código aceita os dois:
 
 ---
 
+## Etapa 6: story com arte
+
+Depois do primeiro post, a ideia foi deixar o sistema mais "vendável". O story foi o escolhido primeiro: é onde loja pequena mais vende, e uma arte pronta com o preço impressiona o lojista.
+
+### O story não mostra legenda
+
+A API do Instagram posta story (`media_type=STORIES`), mas o story não exibe a legenda nem aceita figurinhas pela API. Então o texto precisa ir **desenhado na imagem**. Quem desenha é o Pillow, a mesma biblioteca que já ajustava a foto do feed (`montar_story` em `app/imagem.py`):
+
+- tela em pé, 1080x1920 (9:16);
+- fundo com a própria foto desfocada e escurecida, para o texto branco aparecer;
+- nome da loja em cima, foto no meio com cantos arredondados;
+- embaixo, o nome do produto e o preço numa etiqueta amarela;
+- o topo e o rodapé ficam livres, porque o Instagram cobre essas faixas (barra de progresso e caixa de resposta).
+
+### De onde vêm o nome e o preço
+
+A IA passou a devolver dois campos a mais: `titulo_story` (nome curto do produto) e `preco`. O preço segue a mesma regra da legenda: **só se o lojista escreveu**. Sem preço, a etiqueta diz "Chama no direct!". Como os dois vêm da IA, um ajuste como _preço R$ 4.999_ também muda a arte.
+
+As fontes comuns não desenham emoji (viram quadradinhos), por isso os emojis são tirados do texto da arte. A fonte é procurada no computador (Arial no Windows, DejaVu no Linux).
+
+### O menu ganhou três opções
+
+**4** mostra a arte no WhatsApp antes de postar, **5** posta no feed e no story, **6** posta só o story. Para mandar a prévia, a conversa passou a responder também com imagens (`Imagem` em `app/conversa.py`), além de texto.
+
+### E se o feed sair e o story falhar?
+
+O link do feed fica guardado no estado da conversa (`link_feed`). Assim, ao tentar de novo com **6**, o robô posta só o story e **não repete o post do feed**. Com **0**, fica só o feed.
+
+---
+
 ## Ambiente de desenvolvimento: problemas e soluções
 
 | Problema | Causa | Solução |
@@ -228,3 +258,6 @@ O painel da Meta pode gerar dois tipos de token, e o código aceita os dois:
 3. **WhatsApp oficial** (Cloud API da Meta), para atender clientes sem risco de bloqueio.
 4. **VPS**, para funcionar 24 horas.
 5. Análise do app pela Meta, para sair do modo de teste.
+6. ~~Story com arte.~~ Feito (falta o teste real no Instagram).
+7. **Carrossel**: várias fotos seguidas viram um post só.
+8. **Vídeo e Reels** (prometido): a IA analisa um quadro do vídeo e o robô posta como Reels.

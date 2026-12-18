@@ -24,7 +24,7 @@ from neonize.utils.message import extract_text
 
 from app.banco import Banco
 from app.config import CAMINHO_BANCO, NUMEROS_PERMITIDOS
-from app.conversa import Conversa, Mensagem
+from app.conversa import Conversa, Imagem, Mensagem
 from app.provedores import criar_gerador, criar_publicador
 from app.whatsapp_nao_oficial import deve_responder, origem_do_evento, telefone_de
 
@@ -54,6 +54,11 @@ def enviar(chat, texto: str):
     enviadas_pelo_robo.add(resposta.ID)
 
 
+def enviar_imagem(chat, imagem: Imagem):
+    resposta = cliente.send_image(chat, imagem.caminho, caption=imagem.legenda + MARCA_DO_ROBO)
+    enviadas_pelo_robo.add(resposta.ID)
+
+
 @cliente.event(ConnectedEv)
 def ao_conectar(_: NewClient, __: ConnectedEv):
     log.info("✅ Conectado! Mande uma foto no chat 'Você' ou de um número permitido.")
@@ -66,6 +71,8 @@ def ao_receber(_: NewClient, evento: MessageEv):
             return
     if extract_text(evento.Message).endswith(MARCA_DO_ROBO):
         return
+    if evento.Message.imageMessage.caption.endswith(MARCA_DO_ROBO):
+        return  # a prévia do story que o próprio robô mandou
     origem = origem_do_evento(evento.Info.MessageSource)
     if not deve_responder(origem, NUMEROS_PERMITIDOS):
         return
@@ -94,10 +101,13 @@ def ao_receber(_: NewClient, evento: MessageEv):
         except Exception:
             log.exception("Erro ao processar a mensagem")
             respostas = ["⚠️ Deu um erro aqui do meu lado. Tenta de novo?"]
-        for texto in respostas:
-            if texto.startswith("⚠️"):
-                log.warning("Aviso enviado ao lojista: %s", texto)
-            enviar(chat, texto)
+        for resposta in respostas:
+            if isinstance(resposta, Imagem):
+                enviar_imagem(chat, resposta)
+                continue
+            if resposta.startswith("⚠️"):
+                log.warning("Aviso enviado ao lojista: %s", resposta)
+            enviar(chat, resposta)
 
 
 if __name__ == "__main__":

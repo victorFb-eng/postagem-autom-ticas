@@ -16,7 +16,7 @@ import sys
 
 from app.banco import Banco
 from app.config import CAMINHO_BANCO
-from app.conversa import Conversa, Mensagem
+from app.conversa import Conversa, Imagem, Mensagem
 
 TELEFONE_TESTE = "5500000000000"
 
@@ -31,6 +31,8 @@ class GeradorFalso:
             "produto": "produto de teste",
             "legenda": f"Legenda de teste para {loja.nome}. {texto_do_lojista}{extra}".strip(),
             "hashtags": ["#teste", "#lojateste"],
+            "titulo_story": "Produto de teste",
+            "preco": "R$ 99,90" if "R$" in texto_do_lojista else "",
         }
 
 
@@ -69,7 +71,10 @@ def main():
             print("(gerando legenda...)")
 
         for resposta in conversa.receber(msg):
-            print(f"\nrobô > {resposta}\n")
+            if isinstance(resposta, Imagem):
+                print(f"\nrobô > [imagem: {resposta.caminho}] {resposta.legenda}\n")
+            else:
+                print(f"\nrobô > {resposta}\n")
 
 
 if __name__ == "__main__":

@@ -14,6 +14,9 @@ Para entender a lógica, as decisões e os passos de cada etapa, leia o [DIARIO.
 | 3 | Postagem no Instagram | ✅ testado: foto no WhatsApp virou post no @vbsistemas |
 | 4 | Aprendizado mais esperto (resumo do estilo de cada loja) | ⏳ |
 | 5 | Servidor 24h e várias lojas | ⏳ |
+| 6 | Story com arte (nome do produto e preço na imagem) | ✅ pronto, falta testar no Instagram |
+| 7 | Carrossel (várias fotos num post) | ⏳ |
+| 8 | Vídeo e Reels | 📌 prometido: entra depois do carrossel |
 
 ## Como o código está organizado
 
@@ -28,7 +31,7 @@ app/
   conversa.py     a conversa: cadastro, foto, aprovar, ajustar, outra, cancelar
   publicador.py   publicador falso (salva na pasta saida/)
   instagram.py    publicador de verdade: posta no Instagram
-  imagem.py       ajusta a foto para o Instagram (JPEG, proporção 4:5 a 1,91:1)
+  imagem.py       ajusta a foto para o Instagram (JPEG, proporção 4:5 a 1,91:1) e monta a arte do story
   whatsapp_nao_oficial.py  regras do WhatsApp de teste: quem o robô responde
 simulador.py      um "WhatsApp" no terminal, para testar
 whatsapp_teste.py liga o robô num WhatsApp de verdade (conexão não oficial)
@@ -116,7 +119,19 @@ Sem o `--sem-ia`, o robô usa a IA de verdade e precisa da chave no `.env`.
 
 ## Instagram
 
-O robô posta quando você aprova (resposta **1**), se no `.env` estiver `PUBLICADOR=instagram`.
+O robô posta quando você aprova, se no `.env` estiver `PUBLICADOR=instagram`. Menu de aprovação:
+
+| Resposta | O que faz |
+|---|---|
+| **1** | posta no feed |
+| **2** ou um texto | ajusta a legenda (ex.: _mais curta_, _preço R$ 4.999_) |
+| **3** | outra legenda |
+| **4** | mostra a arte do story no WhatsApp, antes de postar |
+| **5** | posta no feed e no story |
+| **6** | posta só o story |
+| **0** | cancela |
+
+A arte do story tem o nome da loja em cima, a foto no meio e, embaixo, o nome do produto com o preço numa etiqueta amarela. O preço só aparece se você escreveu junto com a foto (ex.: _capinha R$ 30_); sem preço, a etiqueta diz "Chama no direct!". O story não mostra legenda, por isso o texto vai desenhado na imagem.
 
 O que precisa:
 
@@ -149,4 +164,4 @@ python -m pytest
 ## Limitações atuais
 
 - Só fotos. Se mandar vídeo, o robô avisa que ainda não suporta. Vídeos entram depois (a ideia é tirar um quadro do vídeo para a IA analisar).
-- Instagram: só posts de uma foto (sem carrossel, Reels ou Stories), e uma conta só (a do token no `.env`).
+- Instagram: posts de uma foto e stories. Ainda sem carrossel e Reels, e uma conta só (a do token no `.env`).

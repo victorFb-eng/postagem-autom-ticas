@@ -13,7 +13,11 @@ from typing import Protocol
 
 class Publicador(Protocol):
     def publicar(self, imagem_caminho: str, texto: str) -> str:
-        """Publica e devolve um link ou identificador do post."""
+        """Publica no feed e devolve um link ou identificador do post."""
+        ...
+
+    def publicar_story(self, imagem_caminho: str) -> str:
+        """Publica um story com a arte já pronta (JPEG 1080x1920)."""
         ...
 
 
@@ -29,4 +33,10 @@ class PublicadorFake:
         shutil.copy(imagem_caminho, os.path.join(destino, "foto" + extensao))
         with open(os.path.join(destino, "legenda.txt"), "w", encoding="utf-8") as f:
             f.write(texto)
+        return destino
+
+    def publicar_story(self, imagem_caminho: str) -> str:
+        destino = os.path.join(self.pasta, datetime.now().strftime("%Y%m%d-%H%M%S") + "-story")
+        os.makedirs(destino, exist_ok=True)
+        shutil.copy(imagem_caminho, os.path.join(destino, "story.jpg"))
         return destino
