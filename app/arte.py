@@ -24,7 +24,8 @@ PADRAO = {
     "texto_tamanho": 1.0,
     "mostrar_titulo": True,
     "mostrar_preco": True,
-    "cor_texto": "#FFFFFF",
+    "cor_texto": "auto",       # "auto" = branco ou preto, o que aparecer melhor na foto
+    "etiqueta_auto": True,     # etiqueta do preço com uma cor tirada da própria foto
     "escurecer": 0.65,
 }
 
@@ -47,7 +48,8 @@ class AjusteArte(BaseModel):
     texto_tamanho: float | None = Field(default=None, description="0.6 a 1.6 (1.0 = normal)")
     mostrar_titulo: bool | None = None
     mostrar_preco: bool | None = None
-    cor_texto: str | None = Field(default=None, description="cor do texto em #RRGGBB")
+    cor_texto: str | None = Field(default=None, description="cor do texto em #RRGGBB, ou 'auto'")
+    etiqueta_auto: bool | None = Field(default=None, description="etiqueta com a cor que combina com a foto")
     cor_etiqueta: str | None = Field(default=None, description="cor da etiqueta do preço em #RRGGBB")
     escurecer: float | None = Field(default=None, description="0 a 0.9: quanto escurecer a foto atrás do texto")
     titulo: str | None = Field(default=None, description="novo nome do produto na arte, só se pedido")
@@ -67,11 +69,19 @@ Configurações e valores permitidos:
 - texto_alinhamento: esquerda, centro
 - texto_tamanho: 0.6 a 1.6 (1.0 = normal)
 - mostrar_titulo, mostrar_preco: true/false
-- cor_texto, cor_etiqueta: cor em #RRGGBB
+- cor_texto: cor em #RRGGBB, ou "auto" (o sistema escolhe branco ou preto conforme a foto,
+  para o texto nunca sumir)
+- cor_etiqueta: cor em #RRGGBB (fixa, para todo post)
+- etiqueta_auto: true = a etiqueta usa uma cor tirada da própria foto (combina com o post e
+  contrasta com o fundo); false = usa a cor da marca. Pedidos como "cor que combine com a
+  foto", "cor automática" ou "cor contrária para não sumir" = etiqueta_auto true e
+  cor_texto "auto".
 - escurecer: 0 a 0.9 (quanto escurecer a foto atrás do texto; "mais claro" = diminua)
 - titulo, preco: só se o lojista pedir para trocar o nome ou o preço escrito na arte
 
 Regras:
+- O lojista pode chamar o texto escrito na arte de "legenda", "letra" ou "escrita". Aqui,
+  "cor da legenda" quer dizer a cor do texto na arte.
 - Nunca invente preço: só preencha "preco" se o lojista escreveu o valor.
 - Em "resposta", diga em poucas palavras, em português do Brasil e em tom simpático, o que mudou.
 - Se o pedido não for sobre a arte (ex.: mudar a legenda) ou não der para fazer com esses
@@ -114,8 +124,12 @@ def aplicar(ajustes: dict, mudancas: dict) -> dict:
             novo[campo] = round(min(0.9, max(0.0, float(valor))), 2)
         elif campo in ("logo_placa", "mostrar_titulo", "mostrar_preco"):
             novo[campo] = bool(valor)
+        elif campo == "cor_texto" and str(valor).strip().lower() == "auto":
+            novo[campo] = "auto"
         elif campo == "cor_texto" and cor_valida(valor):
             novo[campo] = cor_valida(valor)
+        elif campo == "etiqueta_auto":
+            novo[campo] = bool(valor)
     return novo
 
 
@@ -201,6 +215,11 @@ def interpretar_simples(pedido: str, atual: dict) -> dict:
         elif tem("branca", "branco"):
             mudancas["cor_texto"] = "#FFFFFF"
             frases.append("letra branca")
+
+    if tem("combin", "automatic", "contrari", "contrast", "nao sumir", "sem sumir"):
+        mudancas["etiqueta_auto"] = True
+        mudancas["cor_texto"] = "auto"
+        frases.append("cores combinando com a foto")
 
     if tem("sem preco", "tira o preco", "tirar o preco", "remove o preco", "esconde o preco"):
         mudancas["mostrar_preco"] = False

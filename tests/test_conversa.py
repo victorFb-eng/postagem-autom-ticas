@@ -367,3 +367,21 @@ def test_depois_de_ajustar_a_legenda_texto_volta_a_ser_legenda(cenario):
     enviar(conversa, "legenda mais curta")
     enviar(conversa, "com mais emoji")
     assert gerador.chamadas[-1]["ajustes"] == ["mais curta", "com mais emoji"]
+
+
+def test_cor_fixa_e_cor_auto(cenario):
+    conversa, banco, *_ = cenario
+    cadastrar(conversa)
+    assert "automática" in enviar(conversa, "cor")[0]
+    enviar(conversa, "cor azul")
+    assert banco.buscar_loja(TEL).ajustes_story["etiqueta_auto"] is False
+    assert "combinando com a foto" in enviar(conversa, "cor auto")[0]
+    assert "etiqueta_auto" not in banco.buscar_loja(TEL).ajustes_story
+
+
+def test_pedido_de_cor_que_combine_com_a_foto(cenario):
+    conversa, banco, *_ = cenario
+    cadastrar(conversa)
+    enviar(conversa, "cor azul")
+    enviar(conversa, "arte cor da legenda que combine com a foto ou contrária pra não sumir")
+    assert "etiqueta_auto" not in banco.buscar_loja(TEL).ajustes_story  # voltou ao automático

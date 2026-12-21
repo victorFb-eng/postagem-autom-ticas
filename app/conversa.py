@@ -55,7 +55,7 @@ AJUDA = (
     "• *estilo* _seu texto_ → conta como você gosta das legendas"
     " (ex.: _estilo sem emoji, tom divertido_)\n"
     "• *logo* → manda a logo da loja para usar no story\n"
-    "• *cor* _rosa_ ou _#E91E63_ → muda a cor da etiqueta do story\n"
+    "• *cor* _rosa_ ou _#E91E63_ → fixa a cor da etiqueta do story; *cor auto* combina com cada foto\n"
     "• *story simples*, *story limpo* ou *story completo* → muda o modelo da arte do story\n"
     "• *arte* _pedido_ → ajusta a arte do story (ex.: _arte logo maior_); *arte padrão* desfaz tudo\n"
     "• *importar legendas* → leio as legendas antigas do seu Instagram para escrever do seu jeito\n"
@@ -294,7 +294,8 @@ class Conversa:
 
         cor = f"Cor da marca: *{loja.cor_marca}*" if loja.cor_marca else "Não achei uma cor marcante na logo"
         texto = (f"Logo salva ✅ {cor}.\n"
-                 "Para trocar a cor da etiqueta: _cor rosa_ ou _cor #E91E63_. Para tirar a logo: _tirar logo_.")
+                 "A etiqueta do preço combina com a cor de cada foto. Para usar sempre a cor da marca:"
+                 f" _cor {loja.cor_marca or '#E91E63'}_. Para tirar a logo: _tirar logo_.")
         if estado.etapa == "aguardando_aprovacao" and estado.legenda_atual:
             try:  # já tem um post esperando: mostra o story com a logo nova
                 return [texto, Imagem(self._arte_story(loja, estado), "Story com a sua logo 📲"), MENU_STORY]
@@ -318,6 +319,8 @@ class Conversa:
         loja.ajustes_story = {k: v for k, v in aplicar(atual, mudancas).items() if v != completar({})[k]}
         if cor_valida(mudancas.get("cor_etiqueta")):
             loja.cor_marca = cor_valida(mudancas["cor_etiqueta"])
+            if not mudancas.get("etiqueta_auto"):  # cor escolhida à mão: para de mudar sozinha
+                loja.ajustes_story["etiqueta_auto"] = False
         avisos = []
         if loja.modelo_story == "completo":
             loja.modelo_story = "simples"  # os ajustes valem nos modelos simples e limpo
@@ -363,8 +366,17 @@ class Conversa:
 
     def _mudar_cor(self, loja, pedido: str) -> str:
         if not pedido:
+            if completar(loja.ajustes_story)["etiqueta_auto"]:
+                return ("A etiqueta está em *cor automática*: muda em cada post para combinar com a foto."
+                        " Para fixar uma cor: _cor rosa_ ou _cor #E91E63_.")
             atual = loja.cor_marca or "amarelo (padrão)"
-            return f"A cor da etiqueta é *{atual}*. Para mudar: _cor rosa_ ou _cor #E91E63_."
+            return (f"A cor da etiqueta é *{atual}*. Para mudar: _cor rosa_ ou _cor #E91E63_."
+                    " Para combinar com cada foto: _cor auto_.")
+        if pedido.lower() in {"auto", "automatica", "automática"}:
+            loja.ajustes_story = {k: v for k, v in loja.ajustes_story.items()
+                                  if k not in ("etiqueta_auto", "cor_texto")}
+            self.banco.salvar_loja(loja)
+            return "Pronto! A etiqueta e o texto agora mudam de cor em cada post, combinando com a foto 🎨"
         cor = CORES.get(pedido.lower())
         if not cor:
             codigo = pedido.upper() if pedido.startswith("#") else "#" + pedido.upper()
@@ -374,6 +386,7 @@ class Conversa:
             return ("Não conheço essa cor 🤔 Tente um nome (" + ", ".join(list(CORES)[:8]) + "...)"
                     " ou um código como _#E91E63_.")
         loja.cor_marca = cor
+        loja.ajustes_story["etiqueta_auto"] = False  # cor fixa escolhida pela loja
         self.banco.salvar_loja(loja)
         return f"Pronto! A etiqueta do story agora é *{cor}* 🎨"
 

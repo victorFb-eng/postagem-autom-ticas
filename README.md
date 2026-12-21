@@ -156,6 +156,8 @@ Depois da prévia (**4**), qualquer texto vira **ajuste da arte**: _logo maior_,
 - Os ajustes valem nos modelos **simples** e **limpo**. Se a loja estiver no completo, o robô troca para o simples.
 - Se a IA falhar, o robô ainda entende os pedidos mais comuns por palavras-chave.
 
+**Cores automáticas (padrão):** em cada post, o robô olha a foto. A letra fica branca em foto escura e preta em foto clara, para nunca sumir. A etiqueta do preço usa a cor mais marcante da foto, para combinar com o post; se essa cor sumiria no fundo, usa a cor contrária. Com **cor azul** (ou outra), a etiqueta fica fixa; com **cor auto**, volta ao automático.
+
 ### Escrever no jeito da loja
 
 No fim do cadastro, o robô lê as legendas dos últimos posts do Instagram (sem as hashtags) e usa como exemplo. Assim a IA já começa escrevendo parecido com a loja, sem esperar o aprendizado das aprovações. Para ler de novo depois, mande **importar legendas**. Sem histórico, o tom padrão é próximo e descontraído.
@@ -165,7 +167,8 @@ No fim do cadastro, o robô lê as legendas dos últimos posts do Instagram (sem
 | Comando no WhatsApp | O que faz |
 |---|---|
 | **logo** | o robô pede a logo; a próxima imagem vira a logo da loja |
-| **cor rosa** ou **cor #E91E63** | muda a cor da etiqueta do preço |
+| **cor rosa** ou **cor #E91E63** | fixa a cor da etiqueta do preço |
+| **cor auto** | a etiqueta e o texto combinam com cada foto (padrão) |
 | **cor** | mostra a cor atual |
 | **tirar logo** | volta a escrever o nome da loja no topo do story |
 

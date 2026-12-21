@@ -272,3 +272,17 @@ def test_story_com_ajustes(ajustes):
     arte = montar_story(foto(900, 1600), "Capinha", "R$ 30", "Unicell", logo=logo,
                         modelo="simples", ajustes=ajustes)
     assert Image.open(io.BytesIO(arte)).size == (1080, 1920)
+
+
+def test_cor_que_combina_usa_a_cor_da_foto_ou_a_contraria():
+    from app.imagem import cor_que_combina
+    vermelha = Image.new("RGB", (100, 100), (240, 240, 235))
+    vermelha.paste((200, 30, 40), (30, 20, 70, 80))
+    r, g, b = Image.new("RGB", (1, 1), cor_que_combina(vermelha, (240, 240, 235))).getpixel((0, 0))
+    assert r > 150 and g < 80  # vermelho, combinando com a foto
+
+    amarela = Image.new("RGB", (100, 100), (250, 215, 0))
+    r, g, b = Image.new("RGB", (1, 1), cor_que_combina(amarela, (250, 215, 0))).getpixel((0, 0))
+    assert b > r and b > g  # amarelo sumiria no fundo amarelo: vira a cor contrária (azul)
+
+    assert cor_que_combina(Image.new("RGB", (50, 50), "gray"), (128, 128, 128)) == ""

@@ -260,6 +260,11 @@ A pergunta seguinte foi se a arte também podia aprender. A solução foi a mesm
 - Nome e preço trocados na arte valem só para aquele post. O resto fica salvo.
 - Letra escura na foto: em vez de escurecer atrás do texto, o robô **clareia**.
 
+No primeiro teste, o lojista pediu "a cor da legenda combinando com o post, ou contrária para não sumir". A IA respondeu que não dava, e com razão: esse botão não existia. Ela também entendeu "legenda" como o texto do post, quando ele falava do texto **escrito na arte**. Duas mudanças:
+
+- **Cores automáticas**, que viraram o padrão. O código olha o pedaço da foto onde o texto vai ficar: letra branca em foto escura, preta em foto clara. A etiqueta do preço pega a cor mais marcante da foto (`cor_que_combina`, que reaproveita a mesma conta da cor da logo). Se essa cor for parecida demais com o fundo, ela é "girada" 180 graus no círculo das cores, virando a cor contrária (amarelo vira azul, por exemplo). Foto sem cor marcante usa a cor da marca.
+- As instruções da IA agora explicam que, na arte, "legenda" quer dizer o texto da imagem.
+
 Por que não usar uma IA que desenha a imagem inteira? Porque ela pode **alterar o produto** (mudar a cor do celular, deformar uma unha). Para loja que vende o produto real, é mais seguro a IA só decidir o layout e o código desenhar em cima da foto verdadeira.
 
 ---

@@ -178,6 +178,31 @@ def cor_principal(dados_logo: bytes) -> str:
     return melhor
 
 
+def _luz(rgb) -> float:
+    r, g, b = rgb[:3]
+    return 0.299 * r + 0.587 * g + 0.114 * b
+
+
+def cor_que_combina(foto: Image.Image, fundo) -> str:
+    """Cor para a etiqueta: a cor mais marcante da foto, para combinar com o post.
+
+    Se ela for parecida demais com o fundo onde a etiqueta fica (sumiria), usa a cor
+    contrária no círculo das cores. Se a foto não tiver cor marcante, devolve "".
+    """
+    miniatura = foto.convert("RGB").resize((120, 120))
+    saida = io.BytesIO()
+    miniatura.save(saida, "PNG")
+    cor = cor_principal(saida.getvalue())
+    if not cor:
+        return ""
+    r, g, b = ImageColor.getrgb(cor)
+    distancia = sum((x - y) ** 2 for x, y in zip((r, g, b), fundo[:3])) ** 0.5
+    if distancia < 120:  # some no fundo: gira a cor 180 graus
+        matiz, luz, saturacao = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+        r, g, b = (round(v * 255) for v in colorsys.hls_to_rgb((matiz + 0.5) % 1, 0.5, max(saturacao, 0.6)))
+    return f"#{r:02X}{g:02X}{b:02X}"
+
+
 def _cor_do_texto(cor_fundo: str) -> str:
     """Preto em fundo claro, branco em fundo escuro."""
     r, g, b = ImageColor.getrgb(cor_fundo)
@@ -208,9 +233,6 @@ def _story_foto_inteira(dados, titulo, preco, assinatura, logo, cor, com_texto: 
     a = completar(ajustes)
     foto = ImageOps.exif_transpose(Image.open(io.BytesIO(dados))).convert("RGB")
     cor = cor or COR_ETIQUETA
-    cor_texto = a["cor_texto"]
-    # Letra clara: escurece atrás do texto. Letra escura: clareia.
-    fundo_texto = "black" if _cor_do_texto(cor_texto) == "black" else "white"
 
     if foto.width / foto.height <= 0.8:
         # Foto em pé (a maioria das fotos de celular): preenche a tela, cortando só as sobras.
@@ -238,7 +260,7 @@ def _story_foto_inteira(dados, titulo, preco, assinatura, logo, cor, com_texto: 
         else:
             livre_baixo = y - 40
     elif com_texto and _sem_emoji(assinatura):
-        _texto_com_sombra(tela, (60, MARGEM_TOPO), _sem_emoji(assinatura).upper(), _fonte(44), cor_texto)
+        _texto_com_sombra(tela, (60, MARGEM_TOPO), _sem_emoji(assinatura).upper(), _fonte(44))
         livre_topo = MARGEM_TOPO + 90
 
     titulo = _sem_emoji(titulo) if (com_texto and a["mostrar_titulo"]) else ""
@@ -257,12 +279,27 @@ def _story_foto_inteira(dados, titulo, preco, assinatura, logo, cor, com_texto: 
 
         if a["texto_posicao"] == "em_cima":
             topo = livre_topo
-            _escurecer(tela, 0, topo + altura_texto + 220, a["escurecer"], de_cima=True, cor=fundo_texto)
         elif a["texto_posicao"] == "meio":
             topo = (STORY[1] - altura_texto) // 2
-            _escurecer(tela, topo - 200, topo + altura_texto + 200, a["escurecer"], meio=True, cor=fundo_texto)
         else:
             topo = livre_baixo - altura_texto
+
+        # Cores: olha o pedaço da foto onde o texto vai ficar.
+        faixa = tela.crop((0, max(0, topo - 40), STORY[0], min(STORY[1], topo + altura_texto + 40)))
+        media = faixa.resize((1, 1), Image.BOX).getpixel((0, 0))
+        cor_texto = a["cor_texto"]
+        if cor_texto == "auto":  # branco em foto escura, preto em foto clara
+            cor_texto = "#FFFFFF" if _luz(media) < 150 else "#111111"
+        if a["etiqueta_auto"]:
+            cor = cor_que_combina(foto, media) or cor
+        # Letra clara: escurece atrás do texto. Letra escura: clareia.
+        fundo_texto = "black" if _cor_do_texto(cor_texto) == "black" else "white"
+
+        if a["texto_posicao"] == "em_cima":
+            _escurecer(tela, 0, topo + altura_texto + 220, a["escurecer"], de_cima=True, cor=fundo_texto)
+        elif a["texto_posicao"] == "meio":
+            _escurecer(tela, topo - 200, topo + altura_texto + 200, a["escurecer"], meio=True, cor=fundo_texto)
+        else:
             _escurecer(tela, topo - 220, STORY[1], a["escurecer"], cor=fundo_texto)
         desenho = ImageDraw.Draw(tela)
 
