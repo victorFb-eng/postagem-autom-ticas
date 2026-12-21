@@ -6,6 +6,7 @@ segue as mesmas regras. Só muda o jeito de conversar com a API.
 
 import base64
 import json
+import logging
 import re
 
 from openai import OpenAI
@@ -13,7 +14,7 @@ from pydantic import ValidationError
 
 from .banco import Loja
 from .config import MAX_TOKENS_IA
-from .arte import FORMATO_JSON_ARTE, INSTRUCOES_ARTE, INSTRUCOES_EXEMPLO, AjusteArte, montar_pedido_arte
+from .arte import POSICOES_LOGO, POSICOES_TEXTO, FORMATO_JSON_ARTE, INSTRUCOES_ARTE, INSTRUCOES_EXEMPLO, AjusteArte, montar_pedido_arte
 from .ia import INSTRUCOES, Legenda, _limpar_hashtags, _montar_pedido
 
 FORMATO_JSON = """
@@ -83,14 +84,68 @@ class GeradorCompativel:
         ])
 
     def _pedir_ajuste(self, mensagens: list) -> dict:
+        if "qwen" in self.modelo.lower():
+            # Os modelos Qwen "pensam em voz alta" antes de responder, e isso gasta o limite de
+            # tamanho da resposta. "/no_think" pede para responder direto.
+            mensagens[0] = {**mensagens[0], "content": mensagens[0]["content"] + "\n/no_think"}
+        motivo = "a IA respondeu fora do formato esperado"
         for _ in range(2):
             resposta = self.cliente.chat.completions.create(
                 model=self.modelo, messages=mensagens, max_tokens=MAX_TOKENS_IA,
             )
-            ajuste = _ler_json(resposta.choices[0].message.content or "", AjusteArte)
+            texto = resposta.choices[0].message.content or ""
+            ajuste = _ler_json(texto, AjusteArte) or _ajuste_tolerante(texto)
             if ajuste:
                 return ajuste
-        raise RuntimeError("A IA respondeu fora do formato esperado.")
+            if resposta.choices[0].finish_reason == "length":
+                motivo = "a resposta da IA foi cortada no meio (limite de tamanho, MAX_TOKENS_IA)"
+            log.warning("Resposta da IA que não deu para ler (%s): %s", motivo, texto[:600])
+        raise RuntimeError(motivo)
+
+
+log = logging.getLogger("robo")
+
+
+def _ajuste_tolerante(texto: str) -> dict | None:
+    """Plano B para modelos pequenos: aproveita o JSON mesmo com pequenos erros de formato.
+
+    Ex.: "topo-centro" em vez de "topo_centro", número ou true/false entre aspas.
+    Os valores ainda passam pela conferência de app/arte.py (aplicar) antes de valer.
+    """
+    texto = re.sub(r"<think>.*?</think>", "", texto, flags=re.DOTALL)
+    achado = re.search(r"\{.*\}", texto, re.DOTALL)
+    if not achado:
+        return None
+    try:
+        dados = json.loads(achado.group(0))
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(dados, dict):
+        return None
+    limpo: dict = {}
+    for chave, valor in dados.items():
+        chave = str(chave).strip().lower()
+        if valor in (None, ""):
+            continue
+        if isinstance(valor, str):
+            v = valor.strip().lower().replace("-", "_").replace(" ", "_")
+            if chave in ("logo_posicao", "texto_posicao", "texto_alinhamento"):
+                valor = v
+            elif v in ("true", "sim", "false", "nao", "não"):
+                valor = v in ("true", "sim")
+            elif chave in ("logo_tamanho", "texto_tamanho", "escurecer"):
+                try:
+                    valor = float(v.replace(",", "."))
+                except ValueError:
+                    continue
+        if chave == "logo_posicao" and valor not in POSICOES_LOGO:
+            continue
+        if chave == "texto_posicao" and valor not in POSICOES_TEXTO:
+            continue
+        limpo[chave] = valor
+    limpo.setdefault("resposta", "Feito ✅")
+    limpo["entendeu"] = bool(limpo.get("entendeu", len(limpo) > 1))
+    return limpo
 
 
 def _ler_json(texto: str, modelo=Legenda) -> dict | None:

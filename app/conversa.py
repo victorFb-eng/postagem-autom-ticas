@@ -45,7 +45,8 @@ MENU_STORY = (
     "*1* ✅ Só o feed\n"
     "✏️ Ou escreva o que mudar na arte: _logo maior_, _logo à direita_, _texto em cima_,"
     " _letra menor_, _tira o preço_, _preço R$ 30_... Eu guardo para as próximas.\n"
-    "Para mudar a legenda, comece com *legenda* (ex.: _legenda mais curta_)."
+    "Para mudar a legenda, comece com *legenda* (ex.: _legenda mais curta_).\n"
+    "*0* ❌ Cancelar"
 )
 
 AJUDA = (

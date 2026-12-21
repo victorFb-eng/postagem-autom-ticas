@@ -267,6 +267,8 @@ No primeiro teste, o lojista pediu "a cor da legenda combinando com o post, ou c
 
 Depois veio a pergunta: "se eu mandar uma foto, ele já pega de exemplo?". Até então não: toda foto era tratada como produto novo. Surgiu o comando **exemplo**: a próxima imagem é uma arte que a loja já fez, e a IA (que enxerga imagens) descreve o layout dela usando os **mesmos botões** da arte (`INSTRUCOES_EXEMPLO` em `app/arte.py`). Como reaproveita o formato `AjusteArte`, o resto do caminho é o mesmo dos ajustes por texto. O exemplo substitui os ajustes anteriores, e a cor da etiqueta copiada fica fixa. Limitação honesta: fica parecido, não idêntico.
 
+No primeiro teste, o exemplo não foi lido. A causa exata ainda não foi confirmada, mas duas suspeitas foram tratadas: os modelos Qwen do Groq "pensam em voz alta" antes de responder, e isso pode gastar o limite de tamanho da resposta (agora vai um "/no_think" pedindo resposta direta); e modelos pequenos às vezes erram detalhes do JSON ("topo-centro" em vez de "topo_centro", número entre aspas), então há um plano B que aproveita a resposta mesmo assim. Se ainda falhar, a resposta da IA aparece no terminal para investigar. O menu da prévia do story também ganhou o **0 Cancelar**, que faltava.
+
 Por que não usar uma IA que desenha a imagem inteira? Porque ela pode **alterar o produto** (mudar a cor do celular, deformar uma unha). Para loja que vende o produto real, é mais seguro a IA só decidir o layout e o código desenhar em cima da foto verdadeira.
 
 ---

@@ -80,3 +80,19 @@ def test_copiar_arte_manda_a_imagem():
     assert gerador.copiar_arte(b"img", "image/png")["logo_posicao"] == "topo_centro"
     conteudo = enviados[0]["messages"][1]["content"]
     assert conteudo[1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+
+def test_ajuste_com_formato_meio_errado_ainda_vale():
+    enviados = []
+    resposta = '<think>hmm</think>{"resposta": "ok", "logo_posicao": "topo-centro", "logo_tamanho": "1,4", "mostrar_preco": "false"}'
+    gerador = GeradorCompativel("u", "k", "qwen/qwen3", cliente_falso([resposta], enviados))
+    ajuste = gerador.copiar_arte(b"img", "image/png")
+    assert ajuste["logo_posicao"] == "topo_centro" and ajuste["logo_tamanho"] == 1.4
+    assert ajuste["mostrar_preco"] is False and ajuste["entendeu"] is True
+    assert enviados[0]["messages"][0]["content"].endswith("/no_think")
+
+
+def test_ajuste_ilegivel_explica_o_motivo():
+    gerador = GeradorCompativel("u", "k", "m", cliente_falso(["não sei", "também não"], []))
+    with pytest.raises(RuntimeError, match="fora do formato"):
+        gerador.ajustar_arte("logo maior", {})
