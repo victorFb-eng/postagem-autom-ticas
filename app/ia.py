@@ -11,6 +11,7 @@ from typing import Protocol
 import anthropic
 from pydantic import BaseModel, Field
 
+from .arte import INSTRUCOES_ARTE, AjusteArte, montar_pedido_arte
 from .banco import Loja
 from .config import MODELO_IA
 
@@ -64,6 +65,10 @@ class Gerador(Protocol):
         legenda_anterior: dict | None = None,
         ajustes: list[str] | None = None,
     ) -> dict: ...
+
+    def ajustar_arte(self, pedido: str, atual: dict) -> dict:
+        """Traduz um pedido como "logo maior" em mudanças na arte (formato de AjusteArte)."""
+        ...
 
 
 def _montar_pedido(loja, estilo, texto_do_lojista, legenda_anterior, ajustes) -> str:
@@ -144,6 +149,25 @@ class GeradorClaude:
         legenda = resposta.parsed_output.model_dump()
         legenda["hashtags"] = _limpar_hashtags(legenda["hashtags"])
         return legenda
+
+
+def _ajustar_arte_claude(self, pedido: str, atual: dict) -> dict:
+    resposta = self.cliente.beta.messages.parse(
+        model=self.modelo,
+        max_tokens=4000,
+        system=INSTRUCOES_ARTE,
+        output_config={"effort": "low"},
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+        output_format=AjusteArte,
+        messages=[{"role": "user", "content": montar_pedido_arte(pedido, atual)}],
+    )
+    if resposta.parsed_output is None:
+        raise RuntimeError("A IA não conseguiu entender o ajuste da arte.")
+    return resposta.parsed_output.model_dump(exclude_none=True)
+
+
+GeradorClaude.ajustar_arte = _ajustar_arte_claude
 
 
 def _limpar_hashtags(hashtags: list[str]) -> list[str]:

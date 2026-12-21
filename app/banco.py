@@ -22,6 +22,7 @@ class Loja:
     logo_caminho: str = ""  # PNG da logo, usado na arte do story
     cor_marca: str = ""     # ex.: "#E91E63"; tirada da logo ou escolhida com o comando "cor"
     modelo_story: str = "simples"  # simples, limpo ou completo (ver app/imagem.py)
+    ajustes_story: dict = field(default_factory=dict)  # "botões" da arte que a loja mudou (app/arte.py)
 
 
 @dataclass
@@ -34,6 +35,7 @@ class EstadoConversa:
     ajustes_pedidos: list[str] = field(default_factory=list)
     link_feed: str = ""  # preenchido se o feed já foi postado e falta só o story
     esperando_logo: bool = False  # a loja mandou "logo" e a próxima imagem é a logo
+    editando_arte: bool = False  # depois da prévia do story, texto livre ajusta a arte
 
 
 class Banco:
@@ -70,7 +72,8 @@ class Banco:
         )
         # Bancos criados antes da logo não têm estas colunas: acrescenta sem apagar nada.
         colunas = {linha[1] for linha in self.con.execute("PRAGMA table_info(lojas)")}
-        for coluna, padrao in (("logo_caminho", ""), ("cor_marca", ""), ("modelo_story", "simples")):
+        for coluna, padrao in (("logo_caminho", ""), ("cor_marca", ""), ("modelo_story", "simples"),
+                               ("ajustes_story", "{}")):
             if coluna not in colunas:
                 self.con.execute(f"ALTER TABLE lojas ADD COLUMN {coluna} TEXT DEFAULT '{padrao}'")
         self.con.commit()
@@ -81,14 +84,16 @@ class Banco:
         if not linha:
             return None
         dados = {k: v for k, v in dict(linha).items() if v is not None}
+        dados["ajustes_story"] = json.loads(dados.get("ajustes_story") or "{}")
         return Loja(**dados)
 
     def salvar_loja(self, loja: Loja):
         self.con.execute(
             "INSERT OR REPLACE INTO lojas (telefone, nome, ramo, cidade, observacoes,"
-            " logo_caminho, cor_marca, modelo_story) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            " logo_caminho, cor_marca, modelo_story, ajustes_story) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (loja.telefone, loja.nome, loja.ramo, loja.cidade, loja.observacoes,
-             loja.logo_caminho, loja.cor_marca, loja.modelo_story),
+             loja.logo_caminho, loja.cor_marca, loja.modelo_story,
+             json.dumps(loja.ajustes_story, ensure_ascii=False)),
         )
         self.con.commit()
 

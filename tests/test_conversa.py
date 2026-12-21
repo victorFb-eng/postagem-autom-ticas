@@ -296,3 +296,74 @@ def test_comando_importar_legendas_nao_duplica(cenario):
     enviar(conversa, "importar legendas")
     enviar(conversa, "importar legendas")
     assert len(banco.legendas_importadas(TEL)) == 2
+
+
+# ---------------------------------------------------------------------------
+# Ajustes da arte do story
+# ---------------------------------------------------------------------------
+def test_ajuste_da_arte_depois_da_previa_fica_salvo(cenario):
+    conversa, banco, gerador, _ = cenario
+    cadastrar(conversa)
+    enviar(conversa, "capinha R$ 30", imagem=foto_de_verdade())
+    enviar(conversa, "4")
+    respostas = enviar(conversa, "logo maior e texto em cima")
+    assert "logo maior" in respostas[0] and isinstance(respostas[1], Imagem)
+    ajustes = banco.buscar_loja(TEL).ajustes_story
+    assert ajustes["logo_tamanho"] == 1.3 and ajustes["texto_posicao"] == "em_cima"
+    assert len(gerador.chamadas) == 1  # a legenda não foi gerada de novo
+
+    # Num post novo, a arte já sai com os ajustes.
+    enviar(conversa, "1")
+    enviar(conversa, imagem=foto_de_verdade())
+    assert banco.buscar_loja(TEL).ajustes_story["texto_posicao"] == "em_cima"
+
+
+def test_legenda_continua_ajustavel_no_modo_arte(cenario):
+    conversa, banco, gerador, _ = cenario
+    cadastrar(conversa)
+    enviar(conversa, imagem=foto_de_verdade())
+    enviar(conversa, "4")
+    enviar(conversa, "legenda mais curta")
+    assert gerador.chamadas[-1]["ajustes"] == ["mais curta"]
+
+
+def test_preco_trocado_na_arte_vale_so_para_o_post(cenario):
+    conversa, banco, *_ = cenario
+    cadastrar(conversa)
+    enviar(conversa, imagem=foto_de_verdade())
+    enviar(conversa, "4")
+    enviar(conversa, "coloca R$ 45")
+    assert banco.buscar_estado(TEL).legenda_atual["preco"] == "R$ 45"
+    assert "preco" not in banco.buscar_loja(TEL).ajustes_story
+
+
+def test_arte_sem_entender_e_arte_padrao(cenario):
+    conversa, banco, *_ = cenario
+    cadastrar(conversa)
+    assert "Não entendi" in enviar(conversa, "arte bota um coração")[0]
+    assert "Guardei" in enviar(conversa, "arte logo à direita")[0]
+    assert banco.buscar_loja(TEL).ajustes_story == {"logo_posicao": "topo_direita"}
+    enviar(conversa, "arte padrão")
+    assert banco.buscar_loja(TEL).ajustes_story == {}
+
+
+def test_arte_usa_regras_se_a_ia_falhar(cenario):
+    conversa, banco, gerador, _ = cenario
+
+    def quebrada(pedido, atual):
+        raise RuntimeError("IA fora do ar")
+
+    gerador.ajustar_arte = quebrada
+    cadastrar(conversa)
+    enviar(conversa, "arte tira o preço")
+    assert banco.buscar_loja(TEL).ajustes_story == {"mostrar_preco": False}
+
+
+def test_depois_de_ajustar_a_legenda_texto_volta_a_ser_legenda(cenario):
+    conversa, banco, gerador, _ = cenario
+    cadastrar(conversa)
+    enviar(conversa, imagem=foto_de_verdade())
+    enviar(conversa, "4")
+    enviar(conversa, "legenda mais curta")
+    enviar(conversa, "com mais emoji")
+    assert gerador.chamadas[-1]["ajustes"] == ["mais curta", "com mais emoji"]

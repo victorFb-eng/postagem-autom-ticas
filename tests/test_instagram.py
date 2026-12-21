@@ -259,3 +259,16 @@ def test_story_recusado_sugere_conta_comercial(tmp_path):
 
     with pytest.raises(ErroInstagram, match="Comercial"):
         montar(Api()).publicar_story(str(caminho))
+
+
+@pytest.mark.parametrize("ajustes", [
+    {"logo_posicao": "baixo_direita", "texto_posicao": "meio", "texto_alinhamento": "centro"},
+    {"texto_posicao": "em_cima", "logo_tamanho": 2.0, "texto_tamanho": 1.6},
+    {"mostrar_titulo": False, "mostrar_preco": False, "logo_placa": False, "cor_texto": "#111111"},
+])
+def test_story_com_ajustes(ajustes):
+    from app.imagem import montar_story, preparar_logo
+    logo = preparar_logo(foto(600, 200))
+    arte = montar_story(foto(900, 1600), "Capinha", "R$ 30", "Unicell", logo=logo,
+                        modelo="simples", ajustes=ajustes)
+    assert Image.open(io.BytesIO(arte)).size == (1080, 1920)

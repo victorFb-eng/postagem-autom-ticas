@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from .banco import Loja
 from .config import MAX_TOKENS_IA
+from .arte import FORMATO_JSON_ARTE, INSTRUCOES_ARTE, AjusteArte, montar_pedido_arte
 from .ia import INSTRUCOES, Legenda, _limpar_hashtags, _montar_pedido
 
 FORMATO_JSON = """
@@ -65,8 +66,22 @@ class GeradorCompativel:
                 return legenda
         raise RuntimeError("A IA respondeu fora do formato esperado.")
 
+    def ajustar_arte(self, pedido: str, atual: dict) -> dict:
+        mensagens = [
+            {"role": "system", "content": INSTRUCOES_ARTE + FORMATO_JSON_ARTE},
+            {"role": "user", "content": montar_pedido_arte(pedido, atual)},
+        ]
+        for _ in range(2):
+            resposta = self.cliente.chat.completions.create(
+                model=self.modelo, messages=mensagens, max_tokens=MAX_TOKENS_IA,
+            )
+            ajuste = _ler_json(resposta.choices[0].message.content or "", AjusteArte)
+            if ajuste:
+                return ajuste
+        raise RuntimeError("A IA respondeu fora do formato esperado.")
 
-def _ler_json(texto: str) -> dict | None:
+
+def _ler_json(texto: str, modelo=Legenda) -> dict | None:
     """Acha o JSON na resposta (mesmo se vier com texto ou ```json em volta)."""
     # Alguns modelos "pensam em voz alta" dentro de <think>...</think> antes de responder.
     texto = re.sub(r"<think>.*?</think>", "", texto, flags=re.DOTALL)
@@ -74,6 +89,6 @@ def _ler_json(texto: str) -> dict | None:
     if not achado:
         return None
     try:
-        return Legenda.model_validate(json.loads(achado.group(0))).model_dump()
+        return modelo.model_validate(json.loads(achado.group(0))).model_dump(exclude_none=True)
     except (json.JSONDecodeError, ValidationError):
         return None

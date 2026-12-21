@@ -249,6 +249,19 @@ Na mesma demonstração, a Meta respondeu "API access blocked" ao postar um stor
 
 Depois disso, o story pela API funcionou na conta de teste, que é do tipo **Comercial**. A Meta diz que story pela API é só para conta Comercial (conta Criador costuma falhar), então a mensagem de erro do story passou a sugerir essa troca. Ao cadastrar uma loja, vale conferir o tipo da conta em **Tipo de perfil**.
 
+### A arte do story aprende o gosto da loja
+
+A pergunta seguinte foi se a arte também podia aprender. A solução foi a mesma ideia das legendas: **guardar os pedidos de ajuste**.
+
+- A arte (modelos simples e limpo) virou um conjunto de **"botões"**: posição e tamanho da logo, plaquinha branca sim ou não, posição, alinhamento, tamanho e cor do texto, mostrar nome e preço, quanto escurecer a foto atrás do texto. Ficam em `app/arte.py`, com os valores padrão.
+- Cada loja guarda só os botões que mudou (coluna `ajustes_story`, em JSON).
+- Depois da prévia (**4**), o lojista escreve do jeito dele ("logo maior", "texto em cima"). A **IA traduz** o pedido para os botões, recebendo os valores atuais e devolvendo os novos num formato fixo (`AjusteArte`). O código confere e limita cada valor (a logo não passa de 2x, por exemplo).
+- Se a IA falhar, `interpretar_simples` entende os pedidos mais comuns por **palavras-chave**. É uma reserva, e também é o que a IA falsa usa nos testes.
+- Nome e preço trocados na arte valem só para aquele post. O resto fica salvo.
+- Letra escura na foto: em vez de escurecer atrás do texto, o robô **clareia**.
+
+Por que não usar uma IA que desenha a imagem inteira? Porque ela pode **alterar o produto** (mudar a cor do celular, deformar uma unha). Para loja que vende o produto real, é mais seguro a IA só decidir o layout e o código desenhar em cima da foto verdadeira.
+
 ---
 
 ## Ambiente de desenvolvimento: problemas e soluções
@@ -285,7 +298,7 @@ Depois disso, o story pela API funcionou na conta de teste, que é do tipo **Com
 5. Análise do app pela Meta, para sair do modo de teste.
 6. ~~Story com arte.~~ Feito e testado.
 7. ~~Logo e cor da marca no story.~~ Feito (falta o teste real).
-8. ~~Importar as legendas antigas~~ e ~~modelos de story~~. Feito (falta o teste real).
+8. ~~Importar as legendas antigas~~, ~~modelos de story~~ e ~~ajustes da arte por texto~~. Feito (falta o teste real).
 9. **Moldura** personalizada (PNG com o layout da loja).
 10. **Carrossel** (pedido de cliente): várias fotos seguidas viram um post só.
 11. **Vídeo e Reels** (prometido): a IA analisa um quadro do vídeo e o robô posta como Reels.

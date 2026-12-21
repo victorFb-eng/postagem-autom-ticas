@@ -18,6 +18,7 @@ Para entender a lógica, as decisões e os passos de cada etapa, leia o [DIARIO.
 | 6b | Identidade da loja: logo e cor da marca no story | ✅ pronto, falta testar no WhatsApp |
 | 6c | Importar as legendas antigas do Instagram (a IA já começa no jeito da loja) | ✅ pronto, falta testar |
 | 6d | Modelos de story: simples, limpo e completo | ✅ pronto, falta testar |
+| 6e | Ajustes da arte do story por texto (a arte aprende o gosto da loja) | ✅ pronto, falta testar |
 | 7 | Carrossel (várias fotos num post) | ⏳ próxima (pedido de cliente) |
 | 8 | Vídeo e Reels | 📌 prometido: entra depois do carrossel |
 
@@ -143,6 +144,17 @@ A arte do story tem três modelos (comando **story simples**, **story limpo** ou
 | **completo** | fundo desfocado, foto no centro, logo em cima, nome e etiqueta de preço |
 
 No modelo completo, a arte tem o nome da loja em cima, a foto no meio e, embaixo, o nome do produto com o preço numa etiqueta. O preço só aparece se você escreveu junto com a foto (ex.: _capinha R$ 30_); sem preço, a etiqueta diz "Chama no direct!". O story não mostra legenda, por isso o texto vai desenhado na imagem.
+
+### Ajustar a arte do story
+
+Depois da prévia (**4**), qualquer texto vira **ajuste da arte**: _logo maior_, _logo à direita_, _logo embaixo_, _logo sem fundo_, _texto em cima_, _texto no meio_, _centraliza o texto_, _letra maior_, _letra preta_, _tira o preço_, _sem o nome_, _mais claro_, _preço R$ 30_. A IA traduz o pedido e o robô mostra a prévia nova na hora.
+
+- Os ajustes ficam **salvos para a loja**: os próximos stories já saem do mesmo jeito.
+- Nome e preço trocados na arte valem só para aquele post.
+- Para mudar a legenda nesse momento, comece com **legenda** (ex.: _legenda mais curta_).
+- A qualquer hora: **arte** _pedido_ (ex.: _arte logo maior_) ajusta sem precisar de foto; **arte padrão** desfaz todos os ajustes.
+- Os ajustes valem nos modelos **simples** e **limpo**. Se a loja estiver no completo, o robô troca para o simples.
+- Se a IA falhar, o robô ainda entende os pedidos mais comuns por palavras-chave.
 
 ### Escrever no jeito da loja
 

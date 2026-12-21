@@ -36,6 +36,11 @@ class GeradorFalso:
         }
 
 
+    def ajustar_arte(self, pedido, atual):
+        from app.arte import interpretar_simples
+        return interpretar_simples(pedido, atual)
+
+
 def main():
     from app.provedores import criar_gerador, criar_publicador
     gerador = criar_gerador(sem_ia="--sem-ia" in sys.argv)

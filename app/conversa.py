@@ -15,6 +15,7 @@ import uuid
 from dataclasses import dataclass
 
 from .aprendizado import montar_estilo
+from .arte import aplicar, completar, cor_valida, interpretar_simples
 from .imagem import MODELOS_STORY, cor_principal, montar_story, preparar_logo
 from .banco import Banco, EstadoConversa, Loja
 from .ia import Gerador
@@ -42,7 +43,9 @@ MENU_STORY = (
     "*5* 🚀 Postar no feed + story\n"
     "*6* 📱 Postar só o story\n"
     "*1* ✅ Só o feed\n"
-    "Ou escreva o que mudar (ex.: _preço R$ 4.999_, _nome iPhone 15 Pro_)."
+    "✏️ Ou escreva o que mudar na arte: _logo maior_, _logo à direita_, _texto em cima_,"
+    " _letra menor_, _tira o preço_, _preço R$ 30_... Eu guardo para as próximas.\n"
+    "Para mudar a legenda, comece com *legenda* (ex.: _legenda mais curta_)."
 )
 
 AJUDA = (
@@ -54,6 +57,7 @@ AJUDA = (
     "• *logo* → manda a logo da loja para usar no story\n"
     "• *cor* _rosa_ ou _#E91E63_ → muda a cor da etiqueta do story\n"
     "• *story simples*, *story limpo* ou *story completo* → muda o modelo da arte do story\n"
+    "• *arte* _pedido_ → ajusta a arte do story (ex.: _arte logo maior_); *arte padrão* desfaz tudo\n"
     "• *importar legendas* → leio as legendas antigas do seu Instagram para escrever do seu jeito\n"
     "• *ajuda* → mostra esta mensagem"
 )
@@ -139,11 +143,19 @@ class Conversa:
             self.banco.salvar_loja(loja)
             resposta = [f"Pronto! O story agora usa o modelo *{loja.modelo_story}* ✅"]
             if estado.etapa == "aguardando_aprovacao" and estado.legenda_atual:
+                estado.editando_arte = True
+                self.banco.salvar_estado(msg.telefone, estado)
                 try:
                     resposta += [Imagem(self._arte_story(loja, estado), "Prévia do story 📲"), MENU_STORY]
                 except Exception:
                     pass
             return resposta
+        if msg.imagem is None and comando in {"arte padrão", "arte padrao", "resetar arte"}:
+            loja.ajustes_story = {}
+            self.banco.salvar_loja(loja)
+            return ["Pronto, a arte do story voltou ao padrão ✅"]
+        if msg.imagem is None and comando.startswith("arte "):
+            return self._ajustar_arte(loja, estado, texto[5:].strip())
         if msg.imagem is None and comando in {"importar legendas", "importar", "aprender legendas"}:
             return [self._importar_legendas(loja)]
 
@@ -207,6 +219,8 @@ class Conversa:
                 caminho = self._arte_story(loja, estado)
             except Exception as erro:
                 return [f"⚠️ Não consegui montar a arte do story ({erro})."]
+            estado.editando_arte = True
+            self.banco.salvar_estado(loja.telefone, estado)
             return [Imagem(caminho, "Prévia do story 📲"), MENU_STORY]
 
         if comando in CANCELAR:
@@ -223,6 +237,11 @@ class Conversa:
             estado.ajustes_pedidos = []
             return self._gerar_e_mostrar(loja, estado, nova_abordagem=True)
 
+        # Depois da prévia do story, texto livre é ajuste da arte ("legenda ..." muda a legenda).
+        if estado.editando_arte and not comando.startswith("legenda") and comando not in AJUSTAR:
+            return self._ajustar_arte(loja, estado, texto)
+        if comando.startswith("legenda "):
+            texto = texto[8:].strip()
         if comando in AJUSTAR:
             return ["O que você quer mudar? Ex.: _mais curta_, _sem emoji_, _fala do parcelamento_"]
 
@@ -283,6 +302,48 @@ class Conversa:
                 pass
         return [texto + "\n\nNa próxima foto, responda *4* para ver o story com a logo."]
 
+    def _ajustar_arte(self, loja, estado, pedido: str) -> list:
+        """A IA traduz o pedido em mudanças nos "botões" da arte; elas ficam salvas para a loja."""
+        atual = completar(loja.ajustes_story)
+        legenda = estado.legenda_atual or {}
+        contexto = {**atual, "titulo": legenda.get("titulo_story") or legenda.get("produto", ""),
+                    "preco": legenda.get("preco", "")}
+        try:
+            mudancas = self.gerador.ajustar_arte(pedido, contexto)
+        except Exception:
+            mudancas = interpretar_simples(pedido, atual)  # sem IA: entende o básico
+        if not mudancas.get("entendeu"):
+            return [mudancas.get("resposta") or "Não entendi o que mudar na arte 🤔"]
+
+        loja.ajustes_story = {k: v for k, v in aplicar(atual, mudancas).items() if v != completar({})[k]}
+        if cor_valida(mudancas.get("cor_etiqueta")):
+            loja.cor_marca = cor_valida(mudancas["cor_etiqueta"])
+        avisos = []
+        if loja.modelo_story == "completo":
+            loja.modelo_story = "simples"  # os ajustes valem nos modelos simples e limpo
+            avisos.append("Mudei para o modelo *simples*, que é o que aceita esses ajustes.")
+        elif loja.modelo_story == "limpo" and (mudancas.get("mostrar_titulo") or mudancas.get("mostrar_preco")):
+            loja.modelo_story = "simples"
+        self.banco.salvar_loja(loja)
+
+        # Nome e preço trocados valem só para este post.
+        if estado.legenda_atual:
+            if mudancas.get("titulo"):
+                estado.legenda_atual["titulo_story"] = mudancas["titulo"]
+            if mudancas.get("preco"):
+                estado.legenda_atual["preco"] = mudancas["preco"]
+            self.banco.salvar_estado(loja.telefone, estado)
+
+        resposta = [" ".join([mudancas.get("resposta") or "Feito ✅"] + avisos)]
+        if estado.etapa == "aguardando_aprovacao" and estado.legenda_atual:
+            try:
+                resposta += [Imagem(self._arte_story(loja, estado), "Prévia do story 📲"), MENU_STORY]
+            except Exception as erro:
+                resposta.append(f"⚠️ Não consegui montar a prévia ({erro}).")
+        else:
+            resposta[0] += "\nGuardei para os próximos stories 🎨"
+        return resposta
+
     def _legendas_do_instagram(self) -> list[str]:
         try:
             return list(getattr(self.publicador, "legendas_antigas", lambda: [])())
@@ -328,6 +389,7 @@ class Conversa:
                 logo=_ler(loja.logo_caminho),
                 cor=loja.cor_marca,
                 modelo=loja.modelo_story or "simples",
+                ajustes=loja.ajustes_story,
             )
         caminho = os.path.splitext(estado.imagem_caminho)[0] + "_story.jpg"
         with open(caminho, "wb") as f:
@@ -352,6 +414,7 @@ class Conversa:
             self.banco.salvar_estado(loja.telefone, estado)
             return [f"⚠️ Deu um problema ao criar a legenda ({erro}). Tente mandar de novo."]
         estado.legenda_atual = legenda
+        estado.editando_arte = False  # voltou ao menu principal: texto livre ajusta a legenda
         self.banco.salvar_estado(loja.telefone, estado)
         return [f"Identifiquei: *{legenda['produto']}*\n\n{formatar_post(legenda)}", MENU]
 

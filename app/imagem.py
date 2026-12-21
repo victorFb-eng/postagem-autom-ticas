@@ -23,6 +23,8 @@ from functools import lru_cache
 
 from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont, ImageOps
 
+from .arte import completar
+
 PROPORCAO_MIN = 4 / 5     # largura / altura: o mais "em pé" permitido
 PROPORCAO_MAX = 1.91      # o mais "deitado" permitido
 LARGURA_MAX = 1440
@@ -186,20 +188,29 @@ MODELOS_STORY = ("simples", "limpo", "completo")
 
 
 def montar_story(dados: bytes, titulo: str, preco: str = "", assinatura: str = "",
-                 logo: bytes | None = None, cor: str = "", modelo: str = "completo") -> bytes:
+                 logo: bytes | None = None, cor: str = "", modelo: str = "completo",
+                 ajustes: dict | None = None) -> bytes:
     """Monta a arte do story no modelo escolhido e devolve um JPEG 1080x1920."""
     if modelo not in MODELOS_STORY:
         raise ValueError(f"Modelo de story '{modelo}' desconhecido. Use: {', '.join(MODELOS_STORY)}")
     if modelo == "completo":
         return _story_completo(dados, titulo, preco, assinatura, logo, cor)
     return _story_foto_inteira(dados, titulo, preco, assinatura, logo, cor,
-                               com_texto=(modelo == "simples"))
+                               com_texto=(modelo == "simples"), ajustes=ajustes)
 
 
-def _story_foto_inteira(dados, titulo, preco, assinatura, logo, cor, com_texto: bool) -> bytes:
-    """A foto ocupa a tela toda, sem desfoque. Logo num canto e, se pedido, nome e preço embaixo."""
+def _story_foto_inteira(dados, titulo, preco, assinatura, logo, cor, com_texto: bool,
+                        ajustes: dict | None = None) -> bytes:
+    """A foto ocupa a tela toda, sem desfoque. Logo num canto e, se pedido, nome e preço.
+
+    'ajustes' são os "botões" da arte que a loja já mudou (ver app/arte.py).
+    """
+    a = completar(ajustes)
     foto = ImageOps.exif_transpose(Image.open(io.BytesIO(dados))).convert("RGB")
     cor = cor or COR_ETIQUETA
+    cor_texto = a["cor_texto"]
+    # Letra clara: escurece atrás do texto. Letra escura: clareia.
+    fundo_texto = "black" if _cor_do_texto(cor_texto) == "black" else "white"
 
     if foto.width / foto.height <= 0.8:
         # Foto em pé (a maioria das fotos de celular): preenche a tela, cortando só as sobras.
@@ -209,59 +220,104 @@ def _story_foto_inteira(dados, titulo, preco, assinatura, logo, cor, com_texto: 
         tela = Image.new("RGB", STORY, "white")
         foto.thumbnail((STORY[0], STORY[1]), Image.LANCZOS)
         tela.paste(foto, (0, (STORY[1] - foto.height) // 2))
-    desenho = ImageDraw.Draw(tela)
 
-    # Logo no canto de cima, numa plaquinha branca (aparece em qualquer foto).
+    # Área livre para o texto (a logo "reserva" o pedaço dela, em cima ou embaixo).
+    livre_topo, livre_baixo = MARGEM_TOPO, STORY[1] - MARGEM_BAIXO
+    caixa_logo = None
     if logo:
         imagem_logo = Image.open(io.BytesIO(logo)).convert("RGBA")
-        imagem_logo.thumbnail((300, 110), Image.LANCZOS)
-        folga, x, y = 18, 60, MARGEM_TOPO
-        desenho.rounded_rectangle((x, y, x + imagem_logo.width + 2 * folga, y + imagem_logo.height + 2 * folga),
-                                  radius=22, fill="white")
-        tela.paste(imagem_logo, (x + folga, y + folga), imagem_logo)
+        imagem_logo.thumbnail((round(300 * a["logo_tamanho"]), round(110 * a["logo_tamanho"])), Image.LANCZOS)
+        folga = 18 if a["logo_placa"] else 0
+        larg, alt = imagem_logo.width + 2 * folga, imagem_logo.height + 2 * folga
+        vertical, horizontal = a["logo_posicao"].split("_")
+        x = {"esquerda": 60, "centro": (STORY[0] - larg) // 2, "direita": STORY[0] - 60 - larg}[horizontal]
+        y = MARGEM_TOPO if vertical == "topo" else STORY[1] - MARGEM_BAIXO - alt
+        caixa_logo = (x, y, larg, alt, imagem_logo, folga)
+        if vertical == "topo":
+            livre_topo = y + alt + 40
+        else:
+            livre_baixo = y - 40
     elif com_texto and _sem_emoji(assinatura):
-        _texto_com_sombra(tela, (60, MARGEM_TOPO), _sem_emoji(assinatura).upper(), _fonte(44))
+        _texto_com_sombra(tela, (60, MARGEM_TOPO), _sem_emoji(assinatura).upper(), _fonte(44), cor_texto)
+        livre_topo = MARGEM_TOPO + 90
 
-    if com_texto:
-        titulo_linhas, fonte_titulo = _quebrar_linhas(desenho, _sem_emoji(titulo), STORY[0] - 120, 72)
-        preco = _sem_emoji(preco)
-        altura_texto = len(titulo_linhas) * (fonte_titulo.size + 14) + (150 if preco else 0)
-        topo = STORY[1] - MARGEM_BAIXO - altura_texto
-
-        # Escurece só o pé da foto, em degradê, para o texto branco aparecer (sem desfocar nada).
-        _escurecer_embaixo(tela, topo - 220)
+    titulo = _sem_emoji(titulo) if (com_texto and a["mostrar_titulo"]) else ""
+    preco = _sem_emoji(preco) if (com_texto and a["mostrar_preco"]) else ""
+    if titulo or preco:
         desenho = ImageDraw.Draw(tela)
+        titulo_linhas, fonte_titulo = ([], None)
+        if titulo:
+            titulo_linhas, fonte_titulo = _quebrar_linhas(
+                desenho, titulo, STORY[0] - 120, round(72 * a["texto_tamanho"]))
+        passo = fonte_titulo.size + 14 if fonte_titulo else 0
+        fonte_preco = _fonte(round(80 * a["texto_tamanho"]))
+        caixa = desenho.textbbox((0, 0), preco or "R$", font=fonte_preco)
+        etiqueta = (caixa[2] - caixa[0] + 70, caixa[3] - caixa[1] + 44)
+        altura_texto = len(titulo_linhas) * passo + ((etiqueta[1] + 20) if preco else 0)
+
+        if a["texto_posicao"] == "em_cima":
+            topo = livre_topo
+            _escurecer(tela, 0, topo + altura_texto + 220, a["escurecer"], de_cima=True, cor=fundo_texto)
+        elif a["texto_posicao"] == "meio":
+            topo = (STORY[1] - altura_texto) // 2
+            _escurecer(tela, topo - 200, topo + altura_texto + 200, a["escurecer"], meio=True, cor=fundo_texto)
+        else:
+            topo = livre_baixo - altura_texto
+            _escurecer(tela, topo - 220, STORY[1], a["escurecer"], cor=fundo_texto)
+        desenho = ImageDraw.Draw(tela)
+
+        def x_de(largura):
+            return 60 if a["texto_alinhamento"] == "esquerda" else (STORY[0] - largura) // 2
+
         y = topo
         for linha in titulo_linhas:
-            _texto_com_sombra(tela, (60, y), linha, fonte_titulo)
-            y += fonte_titulo.size + 14
+            largura = desenho.textlength(linha, font=fonte_titulo)
+            _texto_com_sombra(tela, (x_de(largura), y), linha, fonte_titulo, cor_texto)
+            y += passo
         if preco:
-            fonte_preco = _fonte(80)
-            caixa = desenho.textbbox((0, 0), preco, font=fonte_preco)
-            largura, altura = caixa[2] - caixa[0] + 70, caixa[3] - caixa[1] + 44
-            y += 20
-            desenho.rounded_rectangle((60, y, 60 + largura, y + altura), radius=altura // 2, fill=cor)
-            desenho.text((60 + 35 - caixa[0], y + 22 - caixa[1]), preco, font=fonte_preco, fill=_cor_do_texto(cor))
+            y += 20 if titulo_linhas else 0
+            x = x_de(etiqueta[0])
+            desenho.rounded_rectangle((x, y, x + etiqueta[0], y + etiqueta[1]), radius=etiqueta[1] // 2, fill=cor)
+            desenho.text((x + 35 - caixa[0], y + 22 - caixa[1]), preco, font=fonte_preco, fill=_cor_do_texto(cor))
+
+    # A logo vem por último, para ficar por cima do escurecido.
+    if caixa_logo:
+        x, y, larg, alt, imagem_logo, folga = caixa_logo
+        if folga:
+            ImageDraw.Draw(tela).rounded_rectangle((x, y, x + larg, y + alt), radius=22, fill="white")
+        tela.paste(imagem_logo, (x + folga, y + folga), imagem_logo)
 
     saida = io.BytesIO()
     tela.save(saida, "JPEG", quality=92)
     return saida.getvalue()
 
 
-def _escurecer_embaixo(tela: Image.Image, inicio: int):
-    """Degradê de transparente a preto suave, do ponto 'inicio' até o fim da tela."""
-    inicio = max(0, inicio)
-    altura = STORY[1] - inicio
-    mascara = Image.linear_gradient("L").resize((STORY[0], altura)).point(lambda v: int(v * 0.65))
-    tela.paste(Image.new("RGB", (STORY[0], altura), "black"), (0, inicio), mascara)
+def _escurecer(tela: Image.Image, inicio: int, fim: int, forca: float, de_cima=False, meio=False,
+               cor="black"):
+    """Escurece (ou clareia, com cor="white") uma faixa da foto em degradê, para o texto aparecer."""
+    inicio, fim = max(0, inicio), min(STORY[1], fim)
+    if fim <= inicio or forca <= 0:
+        return
+    altura = fim - inicio
+    degrade = Image.linear_gradient("L").resize((STORY[0], altura))
+    if de_cima:
+        degrade = ImageOps.flip(degrade)
+    if meio:  # mais escuro no centro da faixa, sumindo para cima e para baixo
+        metade = Image.linear_gradient("L").resize((STORY[0], altura // 2 + 1))
+        degrade = Image.new("L", (STORY[0], altura))
+        degrade.paste(metade, (0, 0))
+        degrade.paste(ImageOps.flip(metade), (0, altura // 2))
+    mascara = degrade.point(lambda v: int(v * forca))
+    tela.paste(Image.new("RGB", (STORY[0], altura), cor), (0, inicio), mascara)
 
 
-def _texto_com_sombra(tela: Image.Image, posicao, texto: str, fonte):
+def _texto_com_sombra(tela: Image.Image, posicao, texto: str, fonte, cor="#FFFFFF"):
     desenho = ImageDraw.Draw(tela)
     x, y = posicao
     caixa = desenho.textbbox((0, 0), texto, font=fonte)
-    desenho.text((x + 3 - caixa[0], y + 3 - caixa[1]), texto, font=fonte, fill=(0, 0, 0))
-    desenho.text((x - caixa[0], y - caixa[1]), texto, font=fonte, fill="white")
+    sombra = (0, 0, 0) if _cor_do_texto(cor) == "black" else (255, 255, 255)  # sombra contrastando
+    desenho.text((x + 3 - caixa[0], y + 3 - caixa[1]), texto, font=fonte, fill=sombra)
+    desenho.text((x - caixa[0], y - caixa[1]), texto, font=fonte, fill=cor)
 
 
 def _story_completo(dados: bytes, titulo: str, preco: str = "", assinatura: str = "",

@@ -62,3 +62,12 @@ def test_ler_json_ignora_pensamento():
 
 def test_ler_json_rejeita_campos_faltando():
     assert _ler_json('{"produto": "x"}') is None
+
+
+def test_ajustar_arte():
+    enviados = []
+    resposta = '{"entendeu": true, "resposta": "Logo maior!", "logo_tamanho": 1.3, "preco": null}'
+    gerador = GeradorCompativel("u", "k", "m", cliente_falso([resposta], enviados))
+    assert gerador.ajustar_arte("logo maior", {"logo_tamanho": 1.0}) == {
+        "entendeu": True, "resposta": "Logo maior!", "logo_tamanho": 1.3}
+    assert "logo_tamanho: 1.0" in enviados[0]["messages"][1]["content"]
