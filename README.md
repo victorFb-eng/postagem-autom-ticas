@@ -19,6 +19,7 @@ Para entender a lógica, as decisões e os passos de cada etapa, leia o [DIARIO.
 | 6c | Importar as legendas antigas do Instagram (a IA já começa no jeito da loja) | ✅ pronto, falta testar |
 | 6d | Modelos de story: simples, limpo e completo | ✅ pronto, falta testar |
 | 6e | Ajustes da arte do story por texto (a arte aprende o gosto da loja) | ✅ pronto, falta testar |
+| 6f | Copiar o layout de uma arte que a loja já tem (comando *exemplo*) | ✅ pronto, falta testar |
 | 7 | Carrossel (várias fotos num post) | ⏳ próxima (pedido de cliente) |
 | 8 | Vídeo e Reels | 📌 prometido: entra depois do carrossel |
 
@@ -155,6 +156,8 @@ Depois da prévia (**4**), qualquer texto vira **ajuste da arte**: _logo maior_,
 - A qualquer hora: **arte** _pedido_ (ex.: _arte logo maior_) ajusta sem precisar de foto; **arte padrão** desfaz todos os ajustes.
 - Os ajustes valem nos modelos **simples** e **limpo**. Se a loja estiver no completo, o robô troca para o simples.
 - Se a IA falhar, o robô ainda entende os pedidos mais comuns por palavras-chave.
+
+**Copiar uma arte da loja:** mande **exemplo** e depois o print de um story ou post que a loja já fez e gosta. A IA olha onde ficam a logo e o texto, as cores e os tamanhos, e guarda isso nos botões da arte (substituindo os ajustes anteriores). Fica parecido, não idêntico: a fonte exata e os enfeites não são copiados. Se algo ficar diferente, corrija com texto (_logo maior_...).
 
 **Cores automáticas (padrão):** em cada post, o robô olha a foto. A letra fica branca em foto escura e preta em foto clara, para nunca sumir. A etiqueta do preço usa a cor mais marcante da foto, para combinar com o post; se essa cor sumiria no fundo, usa a cor contrária. Com **cor azul** (ou outra), a etiqueta fica fixa; com **cor auto**, volta ao automático.
 

@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 from .banco import Loja
 from .config import MAX_TOKENS_IA
-from .arte import FORMATO_JSON_ARTE, INSTRUCOES_ARTE, AjusteArte, montar_pedido_arte
+from .arte import FORMATO_JSON_ARTE, INSTRUCOES_ARTE, INSTRUCOES_EXEMPLO, AjusteArte, montar_pedido_arte
 from .ia import INSTRUCOES, Legenda, _limpar_hashtags, _montar_pedido
 
 FORMATO_JSON = """
@@ -67,10 +67,22 @@ class GeradorCompativel:
         raise RuntimeError("A IA respondeu fora do formato esperado.")
 
     def ajustar_arte(self, pedido: str, atual: dict) -> dict:
-        mensagens = [
+        return self._pedir_ajuste([
             {"role": "system", "content": INSTRUCOES_ARTE + FORMATO_JSON_ARTE},
             {"role": "user", "content": montar_pedido_arte(pedido, atual)},
-        ]
+        ])
+
+    def copiar_arte(self, imagem: bytes, tipo_imagem: str) -> dict:
+        foto = f"data:{tipo_imagem};base64,{base64.standard_b64encode(imagem).decode('utf-8')}"
+        return self._pedir_ajuste([
+            {"role": "system", "content": INSTRUCOES_EXEMPLO + FORMATO_JSON_ARTE},
+            {"role": "user", "content": [
+                {"type": "text", "text": "Descreva o layout desta arte."},
+                {"type": "image_url", "image_url": {"url": foto}},
+            ]},
+        ])
+
+    def _pedir_ajuste(self, mensagens: list) -> dict:
         for _ in range(2):
             resposta = self.cliente.chat.completions.create(
                 model=self.modelo, messages=mensagens, max_tokens=MAX_TOKENS_IA,

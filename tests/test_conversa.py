@@ -385,3 +385,47 @@ def test_pedido_de_cor_que_combine_com_a_foto(cenario):
     enviar(conversa, "cor azul")
     enviar(conversa, "arte cor da legenda que combine com a foto ou contrária pra não sumir")
     assert "etiqueta_auto" not in banco.buscar_loja(TEL).ajustes_story  # voltou ao automático
+
+
+# ---------------------------------------------------------------------------
+# Copiar uma arte de exemplo
+# ---------------------------------------------------------------------------
+def test_exemplo_copia_o_layout_e_substitui_os_ajustes(cenario):
+    conversa, banco, *_ = cenario
+    cadastrar(conversa)
+    enviar(conversa, "arte tira o preço")
+    assert "story ou post" in enviar(conversa, "exemplo")[0]
+    resposta = enviar(conversa, imagem=foto_de_verdade())[0]
+    assert "Copiei" in resposta and "Guardei" in resposta
+    ajustes = banco.buscar_loja(TEL).ajustes_story
+    assert ajustes == {"logo_posicao": "topo_centro", "texto_alinhamento": "centro"}
+    assert banco.buscar_estado(TEL).esperando_exemplo is False
+
+
+def test_exemplo_com_post_pendente_mostra_a_previa(cenario):
+    conversa, banco, *_ = cenario
+    cadastrar(conversa)
+    enviar(conversa, imagem=foto_de_verdade())
+    respostas = enviar(conversa, "exemplo", imagem=foto_de_verdade())
+    assert isinstance(respostas[1], Imagem)
+    assert banco.buscar_estado(TEL).etapa == "aguardando_aprovacao"  # o post continua esperando
+
+
+def test_exemplo_que_nao_e_arte(cenario):
+    conversa, banco, gerador, _ = cenario
+    gerador.copiar_arte = lambda imagem, tipo: {"entendeu": False, "resposta": "Isso é só a foto de um produto."}
+    cadastrar(conversa)
+    enviar(conversa, "exemplo")
+    assert "só a foto" in enviar(conversa, imagem=foto_de_verdade())[0]
+    assert banco.buscar_loja(TEL).ajustes_story == {}
+
+
+def test_exemplo_com_cor_de_etiqueta_fixa_a_cor(cenario):
+    conversa, banco, gerador, _ = cenario
+    gerador.copiar_arte = lambda imagem, tipo: {"entendeu": True, "resposta": "ok",
+                                                "cor_etiqueta": "#ff6600", "cor_texto": "#111111"}
+    cadastrar(conversa)
+    enviar(conversa, "exemplo", imagem=foto_de_verdade())
+    loja = banco.buscar_loja(TEL)
+    assert loja.cor_marca == "#FF6600" and loja.ajustes_story["etiqueta_auto"] is False
+    assert loja.ajustes_story["cor_texto"] == "#111111"

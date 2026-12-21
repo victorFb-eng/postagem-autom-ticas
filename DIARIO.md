@@ -265,6 +265,8 @@ No primeiro teste, o lojista pediu "a cor da legenda combinando com o post, ou c
 - **Cores automáticas**, que viraram o padrão. O código olha o pedaço da foto onde o texto vai ficar: letra branca em foto escura, preta em foto clara. A etiqueta do preço pega a cor mais marcante da foto (`cor_que_combina`, que reaproveita a mesma conta da cor da logo). Se essa cor for parecida demais com o fundo, ela é "girada" 180 graus no círculo das cores, virando a cor contrária (amarelo vira azul, por exemplo). Foto sem cor marcante usa a cor da marca.
 - As instruções da IA agora explicam que, na arte, "legenda" quer dizer o texto da imagem.
 
+Depois veio a pergunta: "se eu mandar uma foto, ele já pega de exemplo?". Até então não: toda foto era tratada como produto novo. Surgiu o comando **exemplo**: a próxima imagem é uma arte que a loja já fez, e a IA (que enxerga imagens) descreve o layout dela usando os **mesmos botões** da arte (`INSTRUCOES_EXEMPLO` em `app/arte.py`). Como reaproveita o formato `AjusteArte`, o resto do caminho é o mesmo dos ajustes por texto. O exemplo substitui os ajustes anteriores, e a cor da etiqueta copiada fica fixa. Limitação honesta: fica parecido, não idêntico.
+
 Por que não usar uma IA que desenha a imagem inteira? Porque ela pode **alterar o produto** (mudar a cor do celular, deformar uma unha). Para loja que vende o produto real, é mais seguro a IA só decidir o layout e o código desenhar em cima da foto verdadeira.
 
 ---

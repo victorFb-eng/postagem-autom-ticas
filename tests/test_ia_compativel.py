@@ -71,3 +71,12 @@ def test_ajustar_arte():
     assert gerador.ajustar_arte("logo maior", {"logo_tamanho": 1.0}) == {
         "entendeu": True, "resposta": "Logo maior!", "logo_tamanho": 1.3}
     assert "logo_tamanho: 1.0" in enviados[0]["messages"][1]["content"]
+
+
+def test_copiar_arte_manda_a_imagem():
+    enviados = []
+    resposta = '{"entendeu": true, "resposta": "Copiei!", "logo_posicao": "topo_centro"}'
+    gerador = GeradorCompativel("u", "k", "m", cliente_falso([resposta], enviados))
+    assert gerador.copiar_arte(b"img", "image/png")["logo_posicao"] == "topo_centro"
+    conteudo = enviados[0]["messages"][1]["content"]
+    assert conteudo[1]["image_url"]["url"].startswith("data:image/png;base64,")

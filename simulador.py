@@ -36,6 +36,10 @@ class GeradorFalso:
         }
 
 
+    def copiar_arte(self, imagem, tipo_imagem):
+        return {"entendeu": True, "resposta": "(teste) Copiei: logo no centro e texto centralizado.",
+                "logo_posicao": "topo_centro", "texto_alinhamento": "centro"}
+
     def ajustar_arte(self, pedido, atual):
         from app.arte import interpretar_simples
         return interpretar_simples(pedido, atual)

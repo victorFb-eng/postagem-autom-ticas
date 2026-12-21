@@ -36,6 +36,7 @@ class EstadoConversa:
     link_feed: str = ""  # preenchido se o feed já foi postado e falta só o story
     esperando_logo: bool = False  # a loja mandou "logo" e a próxima imagem é a logo
     editando_arte: bool = False  # depois da prévia do story, texto livre ajusta a arte
+    esperando_exemplo: bool = False  # a loja mandou "exemplo" e a próxima imagem é uma arte modelo
 
 
 class Banco:

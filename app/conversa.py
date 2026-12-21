@@ -58,6 +58,7 @@ AJUDA = (
     "• *cor* _rosa_ ou _#E91E63_ → fixa a cor da etiqueta do story; *cor auto* combina com cada foto\n"
     "• *story simples*, *story limpo* ou *story completo* → muda o modelo da arte do story\n"
     "• *arte* _pedido_ → ajusta a arte do story (ex.: _arte logo maior_); *arte padrão* desfaz tudo\n"
+    "• *exemplo* → manda uma arte que você já fez e eu faço as próximas parecidas\n"
     "• *importar legendas* → leio as legendas antigas do seu Instagram para escrever do seu jeito\n"
     "• *ajuda* → mostra esta mensagem"
 )
@@ -68,6 +69,12 @@ PEDIR_LOGO = (
     "O ideal é um *PNG com fundo transparente*, enviado como *documento*"
     " (📎 > Documento), porque como foto o WhatsApp tira a transparência.\n"
     "Se só tiver a logo em foto com fundo branco, pode mandar assim mesmo que eu tiro o fundo."
+)
+
+PEDIR_EXEMPLO = (
+    "Me manda o print de um *story ou post que a sua loja já fez e gosta* 🖼️\n"
+    "Eu olho onde ficam a logo e o texto, as cores e os tamanhos, e faço as próximas artes parecidas.\n"
+    "Fica *parecido*, não idêntico: a fonte exata e enfeites (figurinhas, desenhos) eu não copio."
 )
 
 CORES = {
@@ -126,6 +133,12 @@ class Conversa:
             return ["Anotado! 📝 Vou seguir isso nas próximas legendas."]
 
         # Identidade visual: logo e cor da marca.
+        if msg.imagem is None and comando == "exemplo":
+            estado.esperando_exemplo = True
+            self.banco.salvar_estado(msg.telefone, estado)
+            return [PEDIR_EXEMPLO]
+        if msg.imagem is not None and (estado.esperando_exemplo or comando == "exemplo"):
+            return self._copiar_exemplo(loja, estado, msg.imagem, msg.tipo_imagem or "image/jpeg")
         if msg.imagem is None and comando == "logo":
             estado.esperando_logo = True
             self.banco.salvar_estado(msg.telefone, estado)
@@ -303,6 +316,25 @@ class Conversa:
                 pass
         return [texto + "\n\nNa próxima foto, responda *4* para ver o story com a logo."]
 
+    def _copiar_exemplo(self, loja, estado, imagem: bytes, tipo: str) -> list:
+        """A IA olha uma arte que a loja já fez e copia o layout para os botões da arte."""
+        estado.esperando_exemplo = False
+        self.banco.salvar_estado(loja.telefone, estado)
+        try:
+            mudancas = self.gerador.copiar_arte(imagem, tipo)
+        except Exception as erro:
+            return [f"⚠️ Não consegui analisar o exemplo ({erro}). Tente mandar de novo com *exemplo*."]
+        if not mudancas.get("entendeu"):
+            return [(mudancas.get("resposta") or "Não consegui entender o layout dessa imagem 🤔")
+                    + "\nSe quiser tentar outra, mande *exemplo* de novo."]
+        # O exemplo substitui os ajustes antigos (começa do padrão), e as cores ficam as do exemplo.
+        loja.ajustes_story = {"etiqueta_auto": False} if cor_valida(mudancas.get("cor_etiqueta")) else {}
+        if not mudancas.get("mostrar_titulo", True) and not mudancas.get("mostrar_preco", True):
+            loja.modelo_story = "limpo"
+        mudancas = {k: v for k, v in mudancas.items() if k not in ("titulo", "preco")}
+        return self._aplicar_ajustes_arte(loja, estado, mudancas,
+                                          fim="Se algo ficou diferente, é só me dizer (ex.: _logo maior_).")
+
     def _ajustar_arte(self, loja, estado, pedido: str) -> list:
         """A IA traduz o pedido em mudanças nos "botões" da arte; elas ficam salvas para a loja."""
         atual = completar(loja.ajustes_story)
@@ -315,7 +347,11 @@ class Conversa:
             mudancas = interpretar_simples(pedido, atual)  # sem IA: entende o básico
         if not mudancas.get("entendeu"):
             return [mudancas.get("resposta") or "Não entendi o que mudar na arte 🤔"]
+        return self._aplicar_ajustes_arte(loja, estado, mudancas)
 
+    def _aplicar_ajustes_arte(self, loja, estado, mudancas: dict, fim: str = "") -> list:
+        """Salva as mudanças nos botões da arte e mostra a prévia, se houver um post esperando."""
+        atual = completar(loja.ajustes_story)
         loja.ajustes_story = {k: v for k, v in aplicar(atual, mudancas).items() if v != completar({})[k]}
         if cor_valida(mudancas.get("cor_etiqueta")):
             loja.cor_marca = cor_valida(mudancas["cor_etiqueta"])
@@ -337,8 +373,10 @@ class Conversa:
                 estado.legenda_atual["preco"] = mudancas["preco"]
             self.banco.salvar_estado(loja.telefone, estado)
 
-        resposta = [" ".join([mudancas.get("resposta") or "Feito ✅"] + avisos)]
+        resposta = [" ".join([mudancas.get("resposta") or "Feito ✅"] + avisos + ([fim] if fim else []))]
         if estado.etapa == "aguardando_aprovacao" and estado.legenda_atual:
+            estado.editando_arte = True
+            self.banco.salvar_estado(loja.telefone, estado)
             try:
                 resposta += [Imagem(self._arte_story(loja, estado), "Prévia do story 📲"), MENU_STORY]
             except Exception as erro:

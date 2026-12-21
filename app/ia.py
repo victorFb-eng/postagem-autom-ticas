@@ -11,7 +11,7 @@ from typing import Protocol
 import anthropic
 from pydantic import BaseModel, Field
 
-from .arte import INSTRUCOES_ARTE, AjusteArte, montar_pedido_arte
+from .arte import INSTRUCOES_ARTE, INSTRUCOES_EXEMPLO, AjusteArte, montar_pedido_arte
 from .banco import Loja
 from .config import MODELO_IA
 
@@ -68,6 +68,10 @@ class Gerador(Protocol):
 
     def ajustar_arte(self, pedido: str, atual: dict) -> dict:
         """Traduz um pedido como "logo maior" em mudanças na arte (formato de AjusteArte)."""
+        ...
+
+    def copiar_arte(self, imagem: bytes, tipo_imagem: str) -> dict:
+        """Olha uma arte de exemplo da loja e devolve o layout dela (formato de AjusteArte)."""
         ...
 
 
@@ -168,6 +172,29 @@ def _ajustar_arte_claude(self, pedido: str, atual: dict) -> dict:
 
 
 GeradorClaude.ajustar_arte = _ajustar_arte_claude
+
+
+def _copiar_arte_claude(self, imagem: bytes, tipo_imagem: str) -> dict:
+    resposta = self.cliente.beta.messages.parse(
+        model=self.modelo,
+        max_tokens=4000,
+        system=INSTRUCOES_EXEMPLO,
+        output_config={"effort": "low"},
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+        output_format=AjusteArte,
+        messages=[{"role": "user", "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": tipo_imagem,
+                                         "data": base64.standard_b64encode(imagem).decode("utf-8")}},
+            {"type": "text", "text": "Descreva o layout desta arte."},
+        ]}],
+    )
+    if resposta.parsed_output is None:
+        raise RuntimeError("A IA não conseguiu analisar o exemplo.")
+    return resposta.parsed_output.model_dump(exclude_none=True)
+
+
+GeradorClaude.copiar_arte = _copiar_arte_claude
 
 
 def _limpar_hashtags(hashtags: list[str]) -> list[str]:

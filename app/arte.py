@@ -250,3 +250,28 @@ def interpretar_simples(pedido: str, atual: dict) -> dict:
             "Não entendi o que mudar na arte 🤔 Tente algo como _logo maior_, _logo à direita_,"
             " _texto em cima_, _letra menor_, _tira o preço_ ou _mais claro_.")}
     return {"entendeu": True, "resposta": "Feito: " + ", ".join(frases) + " ✅", **mudancas}
+
+
+INSTRUCOES_EXEMPLO = """Você recebe a imagem de um story ou post que uma loja pequena já fez e gosta.
+Descreva o LAYOUT dessa arte usando as configurações abaixo, para o sistema fazer as próximas
+artes parecidas. Olhe só a composição (onde ficam logo e texto, cores, tamanhos), não o produto.
+
+Configurações e valores permitidos:
+- logo_posicao: topo_esquerda, topo_centro, topo_direita, baixo_esquerda, baixo_direita
+- logo_tamanho: 0.5 a 2.0 (1.0 = logo ocupando uns 28% da largura da tela)
+- logo_placa: true se a logo está sobre um fundo/caixa clara, false se está solta sobre a foto
+- texto_posicao: embaixo, meio, em_cima (onde fica o nome do produto ou o texto principal)
+- texto_alinhamento: esquerda, centro
+- texto_tamanho: 0.6 a 1.6 (1.0 = texto de tamanho médio, bem legível)
+- mostrar_titulo: true se a arte tem o nome do produto escrito
+- mostrar_preco: true se a arte mostra preço
+- cor_texto: cor principal do texto em #RRGGBB
+- cor_etiqueta: cor do destaque do preço (etiqueta, faixa ou caixa) em #RRGGBB, se houver
+- escurecer: 0 a 0.9 (quanto a foto é escurecida atrás do texto; 0 se não é)
+
+Regras:
+- Se não houver logo visível, não preencha logo_posicao nem logo_tamanho.
+- Se a imagem não parecer uma arte de loja (ex.: só a foto de um produto, sem texto nem logo),
+  use entendeu=false e explique em "resposta".
+- Em "resposta", conte em uma ou duas frases, em português do Brasil e em tom simpático, o que
+  você copiou e o que não dá para copiar (ex.: fonte exata, figurinhas, desenhos)."""
