@@ -193,6 +193,18 @@ class Conversa:
 
         return [AJUDA]
 
+    def aviso_de_espera(self, msg: Mensagem) -> str | None:
+        """O "aguarde" certo para mandar antes de processar uma imagem (ou None)."""
+        if msg.imagem is None:
+            return None
+        estado = self.banco.buscar_estado(msg.telefone)
+        comando = (msg.texto or "").strip().lower()
+        if estado.esperando_exemplo or comando == "exemplo":
+            return "⏳ Analisando o seu exemplo..."
+        if estado.esperando_logo or comando == "logo":
+            return None  # salvar a logo é rápido
+        return "⏳ Criando a legenda..."
+
     # ------------------------------------------------------------------
     def _cadastro(self, loja: Loja, estado: EstadoConversa, texto: str) -> list[str]:
         if not texto:

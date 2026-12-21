@@ -81,11 +81,14 @@ MARGEM_BAIXO = 230
 
 # Fontes em negrito comuns no Windows e no Linux. Se nenhuma existir, usa a do Pillow.
 FONTES = ("arialbd.ttf", "DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf", "NotoSans-Bold.ttf")
+# Letra "alta e estreita", muito usada em story de loja (Impact vem no Windows).
+FONTES_CONDENSADAS = ("impact.ttf", "Oswald-Bold.ttf", "BebasNeue-Regular.ttf", "arialnb.ttf",
+                      "DejaVuSansCondensed-Bold.ttf", "LiberationSansNarrow-Bold.ttf") + FONTES
 
 
-@lru_cache(maxsize=32)
-def _fonte(tamanho: int) -> ImageFont.FreeTypeFont:
-    for nome in FONTES:
+@lru_cache(maxsize=64)
+def _fonte(tamanho: int, condensada: bool = False) -> ImageFont.FreeTypeFont:
+    for nome in (FONTES_CONDENSADAS if condensada else FONTES):
         try:
             return ImageFont.truetype(nome, tamanho)
         except OSError:
@@ -99,10 +102,11 @@ def _sem_emoji(texto: str) -> str:
     return re.sub(r"\s+", " ", texto).strip()
 
 
-def _quebrar_linhas(desenho, texto: str, largura_max: int, tamanho: int, max_linhas: int = 2):
+def _quebrar_linhas(desenho, texto: str, largura_max: int, tamanho: int, max_linhas: int = 2,
+                    condensada: bool = False):
     """Quebra o texto em até max_linhas; se não couber, diminui a letra."""
     while True:
-        fonte = _fonte(tamanho)
+        fonte = _fonte(tamanho, condensada)
         linhas, atual = [], ""
         for palavra in texto.split():
             tentativa = f"{atual} {palavra}".strip()
@@ -226,24 +230,29 @@ def montar_story(dados: bytes, titulo: str, preco: str = "", assinatura: str = "
 
 def _story_foto_inteira(dados, titulo, preco, assinatura, logo, cor, com_texto: bool,
                         ajustes: dict | None = None) -> bytes:
-    """A foto ocupa a tela toda, sem desfoque. Logo num canto e, se pedido, nome e preço.
+    """A foto ocupa a tela toda, sem desfoque. Logo num canto e, se pedido, nome, preço e chamada.
 
     'ajustes' são os "botões" da arte que a loja já mudou (ver app/arte.py).
     """
     a = completar(ajustes)
     foto = ImageOps.exif_transpose(Image.open(io.BytesIO(dados))).convert("RGB")
     cor = cor or COR_ETIQUETA
+    condensada = a["fonte"] == "condensada"
 
-    if foto.width / foto.height <= 0.8:
+    if foto.width / foto.height <= 0.85:
         # Foto em pé (a maioria das fotos de celular): preenche a tela, cortando só as sobras.
         tela = ImageOps.fit(foto, STORY, Image.LANCZOS)
     else:
-        # Foto deitada: cortar estragaria o produto. Fica inteira, sobre um fundo liso.
-        tela = Image.new("RGB", STORY, "white")
-        foto.thumbnail((STORY[0], STORY[1]), Image.LANCZOS)
-        tela.paste(foto, (0, (STORY[1] - foto.height) // 2))
+        # Foto mais larga: cortar estragaria o produto. Fica inteira, sobre a cor média
+        # da própria foto, escurecida (o branco "engolia" logo e texto).
+        media = foto.resize((1, 1), Image.BOX).getpixel((0, 0))
+        tela = Image.new("RGB", STORY, tuple(int(c * 0.45) for c in media))
+        escala_foto = min(STORY[0] / foto.width, STORY[1] / foto.height)  # amplia se for pequena
+        foto_tela = foto.resize((round(foto.width * escala_foto), round(foto.height * escala_foto)), Image.LANCZOS)
+        tela.paste(foto_tela, ((STORY[0] - foto_tela.width) // 2, (STORY[1] - foto_tela.height) // 2))
+    desenho = ImageDraw.Draw(tela)
 
-    # Área livre para o texto (a logo "reserva" o pedaço dela, em cima ou embaixo).
+    # Área livre para os textos (a logo "reserva" o pedaço dela, em cima ou embaixo).
     livre_topo, livre_baixo = MARGEM_TOPO, STORY[1] - MARGEM_BAIXO
     caixa_logo = None
     if logo:
@@ -263,61 +272,104 @@ def _story_foto_inteira(dados, titulo, preco, assinatura, logo, cor, com_texto: 
         _texto_com_sombra(tela, (60, MARGEM_TOPO), _sem_emoji(assinatura).upper(), _fonte(44))
         livre_topo = MARGEM_TOPO + 90
 
+    # Os blocos de texto: o principal (nome + preço) e a chamada fixa da loja.
+    escala = a["texto_tamanho"]
+    blocos = []
     titulo = _sem_emoji(titulo) if (com_texto and a["mostrar_titulo"]) else ""
     preco = _sem_emoji(preco) if (com_texto and a["mostrar_preco"]) else ""
     if titulo or preco:
-        desenho = ImageDraw.Draw(tela)
-        titulo_linhas, fonte_titulo = ([], None)
+        linhas, fonte = ([], None)
         if titulo:
-            titulo_linhas, fonte_titulo = _quebrar_linhas(
-                desenho, titulo, STORY[0] - 120, round(72 * a["texto_tamanho"]))
-        passo = fonte_titulo.size + 14 if fonte_titulo else 0
-        fonte_preco = _fonte(round(80 * a["texto_tamanho"]))
-        caixa = desenho.textbbox((0, 0), preco or "R$", font=fonte_preco)
-        etiqueta = (caixa[2] - caixa[0] + 70, caixa[3] - caixa[1] + 44)
-        altura_texto = len(titulo_linhas) * passo + ((etiqueta[1] + 20) if preco else 0)
+            linhas, fonte = _quebrar_linhas(desenho, titulo, STORY[0] - 180, round(72 * escala),
+                                            condensada=condensada)
+        blocos.append({"tipo": "principal", "linhas": linhas, "fonte": fonte, "preco": preco,
+                       "posicao": a["texto_posicao"]})
+    chamada = _sem_emoji(a["chamada"]) if com_texto else ""
+    if chamada:
+        linhas, fonte = _quebrar_linhas(desenho, chamada, STORY[0] - 180, round(56 * escala),
+                                        max_linhas=3, condensada=condensada)
+        blocos.append({"tipo": "chamada", "linhas": linhas, "fonte": fonte, "preco": "",
+                       "posicao": a["chamada_posicao"]})
 
-        if a["texto_posicao"] == "em_cima":
-            topo = livre_topo
-        elif a["texto_posicao"] == "meio":
-            topo = (STORY[1] - altura_texto) // 2
-        else:
-            topo = livre_baixo - altura_texto
+    fonte_preco = _fonte(round(80 * escala), condensada)
+    caixa_preco = desenho.textbbox((0, 0), preco or "R$", font=fonte_preco)
+    etiqueta = (caixa_preco[2] - caixa_preco[0] + 70, caixa_preco[3] - caixa_preco[1] + 44)
+    em_caixa = a["texto_estilo"] == "caixa"
+    folga_caixa = 26 if em_caixa else 0
+    for bloco in blocos:
+        passo = bloco["fonte"].size + (10 if em_caixa else 14) if bloco["fonte"] else 0
+        bloco["passo"] = passo
+        bloco["altura"] = (len(bloco["linhas"]) * passo + (2 * folga_caixa if bloco["linhas"] else 0)
+                           + ((etiqueta[1] + 20) if bloco["preco"] else 0))
 
-        # Cores: olha o pedaço da foto onde o texto vai ficar.
-        faixa = tela.crop((0, max(0, topo - 40), STORY[0], min(STORY[1], topo + altura_texto + 40)))
+    # Posição de cada bloco. Dois blocos no mesmo lugar ficam um embaixo do outro
+    # (o principal primeiro, a chamada depois).
+    for lugar in ("em_cima", "meio", "embaixo"):
+        do_lugar = [b for b in blocos if b["posicao"] == lugar]
+        total = sum(b["altura"] for b in do_lugar) + 30 * max(0, len(do_lugar) - 1)
+        y = {"em_cima": livre_topo, "meio": (STORY[1] - total) // 2, "embaixo": livre_baixo - total}[lugar]
+        for bloco in do_lugar:
+            bloco["y"] = y
+            y += bloco["altura"] + 30
+
+    for bloco in blocos:
+        topo, altura = bloco["y"], bloco["altura"]
+        # Cores: olha o pedaço da foto onde o bloco vai ficar.
+        faixa = tela.crop((0, max(0, topo - 40), STORY[0], min(STORY[1], topo + altura + 40)))
         media = faixa.resize((1, 1), Image.BOX).getpixel((0, 0))
-        cor_texto = a["cor_texto"]
-        if cor_texto == "auto":  # branco em foto escura, preto em foto clara
-            cor_texto = "#FFFFFF" if _luz(media) < 150 else "#111111"
-        if a["etiqueta_auto"]:
-            cor = cor_que_combina(foto, media) or cor
-        # Letra clara: escurece atrás do texto. Letra escura: clareia.
-        fundo_texto = "black" if _cor_do_texto(cor_texto) == "black" else "white"
+        cor_bloco = cor_que_combina(foto, media) or cor if a["etiqueta_auto"] else cor
 
-        if a["texto_posicao"] == "em_cima":
-            _escurecer(tela, 0, topo + altura_texto + 220, a["escurecer"], de_cima=True, cor=fundo_texto)
-        elif a["texto_posicao"] == "meio":
-            _escurecer(tela, topo - 200, topo + altura_texto + 200, a["escurecer"], meio=True, cor=fundo_texto)
+        if em_caixa:
+            if bloco["tipo"] == "principal":
+                fundo_caixa, opacidade = a["cor_caixa"], 1.0
+            else:  # a chamada vai numa caixa escura semitransparente, contrastando com a principal
+                fundo_caixa, opacidade = "#000000", 0.62
+            cor_texto = _cor_do_texto(fundo_caixa)
+            cor_texto = "#111111" if cor_texto == "black" else "#FFFFFF"
         else:
-            _escurecer(tela, topo - 220, STORY[1], a["escurecer"], cor=fundo_texto)
+            cor_texto = a["cor_texto"]
+            if cor_texto == "auto":  # branco em foto escura, preto em foto clara
+                cor_texto = "#FFFFFF" if _luz(media) < 150 else "#111111"
+            # Letra clara: escurece atrás do texto. Letra escura: clareia.
+            fundo = "black" if _cor_do_texto(cor_texto) == "black" else "white"
+            if bloco["posicao"] == "em_cima":
+                _escurecer(tela, 0, topo + altura + 220, a["escurecer"], de_cima=True, cor=fundo)
+            elif bloco["posicao"] == "meio":
+                _escurecer(tela, topo - 200, topo + altura + 200, a["escurecer"], meio=True, cor=fundo)
+            else:
+                _escurecer(tela, topo - 220, STORY[1], a["escurecer"], cor=fundo)
         desenho = ImageDraw.Draw(tela)
 
         def x_de(largura):
-            return 60 if a["texto_alinhamento"] == "esquerda" else (STORY[0] - largura) // 2
+            return 60 if a["texto_alinhamento"] == "esquerda" else round(STORY[0] - largura) // 2
 
         y = topo
-        for linha in titulo_linhas:
-            largura = desenho.textlength(linha, font=fonte_titulo)
-            _texto_com_sombra(tela, (x_de(largura), y), linha, fonte_titulo, cor_texto)
-            y += passo
-        if preco:
-            y += 20 if titulo_linhas else 0
+        if bloco["linhas"]:
+            fonte = bloco["fonte"]
+            if em_caixa:
+                largura = max(desenho.textlength(l, font=fonte) for l in bloco["linhas"]) + 2 * folga_caixa
+                altura_caixa = len(bloco["linhas"]) * bloco["passo"] + 2 * folga_caixa - 10
+                _caixa(tela, (x_de(largura), y, x_de(largura) + largura, y + altura_caixa), fundo_caixa, opacidade)
+                desenho = ImageDraw.Draw(tela)
+                y += folga_caixa
+            for linha in bloco["linhas"]:
+                largura = desenho.textlength(linha, font=fonte)
+                if em_caixa:
+                    caixa = desenho.textbbox((0, 0), linha, font=fonte)
+                    desenho.text((x_de(largura) - caixa[0], y - caixa[1]), linha, font=fonte, fill=cor_texto)
+                else:
+                    _texto_com_sombra(tela, (x_de(largura), y), linha, fonte, cor_texto)
+                y += bloco["passo"]
+            y += folga_caixa
+        if bloco["preco"]:
+            y += 20 if bloco["linhas"] else 0
             x = x_de(etiqueta[0])
-            desenho.rounded_rectangle((x, y, x + etiqueta[0], y + etiqueta[1]), radius=etiqueta[1] // 2, fill=cor)
-            desenho.text((x + 35 - caixa[0], y + 22 - caixa[1]), preco, font=fonte_preco, fill=_cor_do_texto(cor))
+            desenho.rounded_rectangle((x, y, x + etiqueta[0], y + etiqueta[1]), radius=etiqueta[1] // 2,
+                                      fill=cor_bloco)
+            desenho.text((x + 35 - caixa_preco[0], y + 22 - caixa_preco[1]), bloco["preco"],
+                         font=fonte_preco, fill=_cor_do_texto(cor_bloco))
 
-    # A logo vem por último, para ficar por cima do escurecido.
+    # A logo vem por último, para ficar por cima de tudo.
     if caixa_logo:
         x, y, larg, alt, imagem_logo, folga = caixa_logo
         if folga:
@@ -327,6 +379,17 @@ def _story_foto_inteira(dados, titulo, preco, assinatura, logo, cor, com_texto: 
     saida = io.BytesIO()
     tela.save(saida, "JPEG", quality=92)
     return saida.getvalue()
+
+
+def _caixa(tela: Image.Image, retangulo, cor: str, opacidade: float = 1.0):
+    """Caixa de fundo atrás do texto (opacidade < 1 deixa a foto aparecer um pouco)."""
+    if opacidade >= 1:
+        ImageDraw.Draw(tela).rectangle(retangulo, fill=cor)
+        return
+    camada = Image.new("RGBA", tela.size, (0, 0, 0, 0))
+    r, g, b = ImageColor.getrgb(cor)[:3]
+    ImageDraw.Draw(camada).rectangle(retangulo, fill=(r, g, b, round(255 * opacidade)))
+    tela.paste(Image.alpha_composite(tela.convert("RGBA"), camada).convert("RGB"))
 
 
 def _escurecer(tela: Image.Image, inicio: int, fim: int, forca: float, de_cima=False, meio=False,

@@ -100,8 +100,9 @@ def ao_receber(_: NewClient, evento: MessageEv):
     chat = evento.Info.MessageSource.Chat
     log.info("Mensagem de %s: %s", msg.telefone, "[foto] " + msg.texto if msg.imagem else msg.texto)
     with trava:
-        if msg.imagem:
-            enviar(chat, "⏳ Criando a legenda...")
+        aviso = conversa.aviso_de_espera(msg)
+        if aviso:
+            enviar(chat, aviso)
         try:
             respostas = conversa.receber(msg)
         except Exception:

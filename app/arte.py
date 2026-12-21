@@ -27,11 +27,19 @@ PADRAO = {
     "cor_texto": "auto",       # "auto" = branco ou preto, o que aparecer melhor na foto
     "etiqueta_auto": True,     # etiqueta do preço com uma cor tirada da própria foto
     "escurecer": 0.65,
+    "texto_estilo": "sombra",  # "sombra" (texto solto) ou "caixa" (texto dentro de uma caixa)
+    "cor_caixa": "#FFFFFF",    # cor da caixa do texto principal (no estilo caixa)
+    "fonte": "normal",         # "normal" ou "condensada" (letra alta e estreita)
+    "chamada": "",             # frase fixa da loja, ex.: "Venha garantir o seu!"
+    "chamada_posicao": "embaixo",
 }
 
 POSICOES_LOGO = ("topo_esquerda", "topo_centro", "topo_direita", "baixo_esquerda", "baixo_direita")
 POSICOES_TEXTO = ("embaixo", "meio", "em_cima")
 ALINHAMENTOS = ("esquerda", "centro")
+ESTILOS_TEXTO = ("sombra", "caixa")
+FONTES_ARTE = ("normal", "condensada")
+POSICOES_CHAMADA = ("embaixo", "em_cima")
 
 
 class AjusteArte(BaseModel):
@@ -52,6 +60,11 @@ class AjusteArte(BaseModel):
     etiqueta_auto: bool | None = Field(default=None, description="etiqueta com a cor que combina com a foto")
     cor_etiqueta: str | None = Field(default=None, description="cor da etiqueta do preço em #RRGGBB")
     escurecer: float | None = Field(default=None, description="0 a 0.9: quanto escurecer a foto atrás do texto")
+    texto_estilo: Literal["sombra", "caixa"] | None = None
+    cor_caixa: str | None = Field(default=None, description="cor da caixa do texto principal em #RRGGBB")
+    fonte: Literal["normal", "condensada"] | None = None
+    chamada: str | None = Field(default=None, description="frase fixa de chamada da loja; '' para tirar")
+    chamada_posicao: Literal["embaixo", "em_cima"] | None = None
     titulo: str | None = Field(default=None, description="novo nome do produto na arte, só se pedido")
     preco: str | None = Field(default=None, description="novo preço na arte (ex.: R$ 30), só se pedido")
 
@@ -77,6 +90,11 @@ Configurações e valores permitidos:
   foto", "cor automática" ou "cor contrária para não sumir" = etiqueta_auto true e
   cor_texto "auto".
 - escurecer: 0 a 0.9 (quanto escurecer a foto atrás do texto; "mais claro" = diminua)
+- texto_estilo: sombra (texto solto sobre a foto) ou caixa (texto dentro de uma caixa de fundo)
+- cor_caixa: cor da caixa do texto principal em #RRGGBB (no estilo caixa)
+- fonte: normal ou condensada (letra alta e estreita)
+- chamada: frase fixa que aparece em toda arte (ex.: "Venha garantir o seu!"); "" para tirar
+- chamada_posicao: embaixo ou em_cima
 - titulo, preco: só se o lojista pedir para trocar o nome ou o preço escrito na arte
 
 Regras:
@@ -130,6 +148,16 @@ def aplicar(ajustes: dict, mudancas: dict) -> dict:
             novo[campo] = cor_valida(valor)
         elif campo == "etiqueta_auto":
             novo[campo] = bool(valor)
+        elif campo == "texto_estilo" and valor in ESTILOS_TEXTO:
+            novo[campo] = valor
+        elif campo == "fonte" and valor in FONTES_ARTE:
+            novo[campo] = valor
+        elif campo == "chamada_posicao" and valor in POSICOES_CHAMADA:
+            novo[campo] = valor
+        elif campo == "cor_caixa" and cor_valida(valor):
+            novo[campo] = cor_valida(valor)
+        elif campo == "chamada" and isinstance(valor, str):
+            novo[campo] = valor.strip()[:90]
     return novo
 
 
@@ -216,6 +244,22 @@ def interpretar_simples(pedido: str, atual: dict) -> dict:
             mudancas["cor_texto"] = "#FFFFFF"
             frases.append("letra branca")
 
+    if tem("em caixa", "na caixa", "com caixa", "fundo no texto", "fundo atras do texto", "faixa"):
+        mudancas["texto_estilo"] = "caixa"
+        frases.append("texto em caixa")
+    elif tem("sem caixa", "tira a caixa", "texto solto"):
+        mudancas["texto_estilo"] = "sombra"
+        frases.append("texto solto, sem caixa")
+    if tem("condensad", "estreit", "impact"):
+        mudancas["fonte"] = "condensada"
+        frases.append("letra condensada")
+    elif tem("fonte normal", "letra normal"):
+        mudancas["fonte"] = "normal"
+        frases.append("letra normal")
+    if tem("tira a chamada", "sem chamada", "sem frase"):
+        mudancas["chamada"] = ""
+        frases.append("sem a chamada")
+
     if tem("combin", "automatic", "contrari", "contrast", "nao sumir", "sem sumir"):
         mudancas["etiqueta_auto"] = True
         mudancas["cor_texto"] = "auto"
@@ -260,13 +304,20 @@ Configurações e valores permitidos:
 - logo_posicao: topo_esquerda, topo_centro, topo_direita, baixo_esquerda, baixo_direita
 - logo_tamanho: 0.5 a 2.0 (1.0 = logo ocupando uns 28% da largura da tela)
 - logo_placa: true se a logo está sobre um fundo/caixa clara, false se está solta sobre a foto
-- texto_posicao: embaixo, meio, em_cima (onde fica o nome do produto ou o texto principal)
+- texto_posicao: embaixo, meio, em_cima (onde fica o NOME do produto)
 - texto_alinhamento: esquerda, centro
 - texto_tamanho: 0.6 a 1.6 (1.0 = texto de tamanho médio, bem legível)
 - mostrar_titulo: true se a arte tem o nome do produto escrito
 - mostrar_preco: true se a arte mostra preço
 - cor_texto: cor principal do texto em #RRGGBB
-- cor_etiqueta: cor do destaque do preço (etiqueta, faixa ou caixa) em #RRGGBB, se houver
+- cor_etiqueta: cor do destaque do preço (etiqueta, faixa ou caixa) em #RRGGBB, se houver preço
+- texto_estilo: "caixa" se o texto está dentro de caixas/faixas de fundo sólido; "sombra" se o
+  texto está solto sobre a foto
+- cor_caixa: cor da caixa atrás do NOME do produto (ex.: "#FFFFFF" para caixa branca)
+- fonte: "condensada" se as letras são altas e estreitas (estilo Impact/Bebas); senão "normal"
+- chamada: se a arte tem uma frase de chamada além do nome do produto (ex.: "Venha garantir o
+  seu com os melhores preços!!!"), copie o texto EXATO dela; ela vai aparecer em toda arte
+- chamada_posicao: embaixo ou em_cima (onde fica a chamada)
 - escurecer: 0 a 0.9 (quanto a foto é escurecida atrás do texto; 0 se não é)
 
 Regras:

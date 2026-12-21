@@ -148,7 +148,7 @@ No modelo completo, a arte tem o nome da loja em cima, a foto no meio e, embaixo
 
 ### Ajustar a arte do story
 
-Depois da prévia (**4**), qualquer texto vira **ajuste da arte**: _logo maior_, _logo à direita_, _logo embaixo_, _logo sem fundo_, _texto em cima_, _texto no meio_, _centraliza o texto_, _letra maior_, _letra preta_, _tira o preço_, _sem o nome_, _mais claro_, _preço R$ 30_. A IA traduz o pedido e o robô mostra a prévia nova na hora.
+Depois da prévia (**4**), qualquer texto vira **ajuste da arte**: _texto em caixa_, _letra condensada_, _chamada "Venha garantir o seu!"_, _logo maior_, _logo à direita_, _logo embaixo_, _logo sem fundo_, _texto em cima_, _texto no meio_, _centraliza o texto_, _letra maior_, _letra preta_, _tira o preço_, _sem o nome_, _mais claro_, _preço R$ 30_. A IA traduz o pedido e o robô mostra a prévia nova na hora.
 
 - Os ajustes ficam **salvos para a loja**: os próximos stories já saem do mesmo jeito.
 - Nome e preço trocados na arte valem só para aquele post.
@@ -157,7 +157,7 @@ Depois da prévia (**4**), qualquer texto vira **ajuste da arte**: _logo maior_,
 - Os ajustes valem nos modelos **simples** e **limpo**. Se a loja estiver no completo, o robô troca para o simples.
 - Se a IA falhar, o robô ainda entende os pedidos mais comuns por palavras-chave.
 
-**Copiar uma arte da loja:** mande **exemplo** e depois o print de um story ou post que a loja já fez e gosta. A IA olha onde ficam a logo e o texto, as cores e os tamanhos, e guarda isso nos botões da arte (substituindo os ajustes anteriores). Fica parecido, não idêntico: a fonte exata e os enfeites não são copiados. Se algo ficar diferente, corrija com texto (_logo maior_...).
+**Copiar uma arte da loja:** mande **exemplo** e depois o print de um story ou post que a loja já fez e gosta. A IA olha onde ficam a logo e o texto, as cores e os tamanhos, e guarda isso nos botões da arte (substituindo os ajustes anteriores). Além das posições e cores, ele copia o **texto em caixa** (fundo atrás do texto), a **letra condensada** (Impact no Windows) e a **chamada fixa** da loja (ex.: "Venha garantir o seu com os melhores preços!!!"), que passa a aparecer em toda arte. Fica parecido, não idêntico: a fonte exata e os enfeites não são copiados. Se algo ficar diferente, corrija com texto (_logo maior_...).
 
 **Cores automáticas (padrão):** em cada post, o robô olha a foto. A letra fica branca em foto escura e preta em foto clara, para nunca sumir. A etiqueta do preço usa a cor mais marcante da foto, para combinar com o post; se essa cor sumiria no fundo, usa a cor contrária. Com **cor azul** (ou outra), a etiqueta fica fixa; com **cor auto**, volta ao automático.
 

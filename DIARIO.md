@@ -269,6 +269,10 @@ Depois veio a pergunta: "se eu mandar uma foto, ele já pega de exemplo?". Até 
 
 No primeiro teste, o exemplo não foi lido. A causa exata ainda não foi confirmada, mas duas suspeitas foram tratadas: os modelos Qwen do Groq "pensam em voz alta" antes de responder, e isso pode gastar o limite de tamanho da resposta (agora vai um "/no_think" pedindo resposta direta); e modelos pequenos às vezes erram detalhes do JSON ("topo-centro" em vez de "topo_centro", número entre aspas), então há um plano B que aproveita a resposta mesmo assim. Se ainda falhar, a resposta da IA aparece no terminal para investigar. O menu da prévia do story também ganhou o **0 Cancelar**, que faltava.
 
+No teste com um story real da loja (título numa caixa branca em cima, chamada numa caixa escura embaixo, letra alta e estreita), a IA descreveu certo o que viu, mas a arte não ficou igual: faltavam botões para isso. Entraram três: **texto em caixa** (`texto_estilo`, `cor_caixa`), **letra condensada** (`fonte`; usa a Impact do Windows ou outra parecida) e a **chamada**, uma frase fixa da loja com posição própria (`chamada`, `chamada_posicao`). O desenho passou a trabalhar com "blocos" de texto (o principal, com nome e preço, e a chamada): cada um tem sua posição e, se dois caem no mesmo lugar, ficam um embaixo do outro.
+
+No mesmo teste, a foto do PS5 (quase quadrada) ficou com uma faixa branca em cima e a logo sumiu nela, e a foto pequena não era ampliada. Agora foto larga é ampliada até a largura da tela, centralizada, sobre a cor média da própria foto, escurecida. E o aviso "Criando a legenda..." virou "Analisando o seu exemplo..." quando é o caso.
+
 Por que não usar uma IA que desenha a imagem inteira? Porque ela pode **alterar o produto** (mudar a cor do celular, deformar uma unha). Para loja que vende o produto real, é mais seguro a IA só decidir o layout e o código desenhar em cima da foto verdadeira.
 
 ---

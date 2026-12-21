@@ -429,3 +429,26 @@ def test_exemplo_com_cor_de_etiqueta_fixa_a_cor(cenario):
     loja = banco.buscar_loja(TEL)
     assert loja.cor_marca == "#FF6600" and loja.ajustes_story["etiqueta_auto"] is False
     assert loja.ajustes_story["cor_texto"] == "#111111"
+
+
+def test_aviso_de_espera(cenario):
+    conversa, *_ = cenario
+    cadastrar(conversa)
+    foto = Mensagem(TEL, "", foto_de_verdade(), "image/png")
+    assert "legenda" in conversa.aviso_de_espera(foto)
+    enviar(conversa, "exemplo")
+    assert "exemplo" in conversa.aviso_de_espera(foto)
+    assert conversa.aviso_de_espera(Mensagem(TEL, "oi")) is None
+
+
+def test_exemplo_copia_caixa_e_chamada(cenario):
+    conversa, banco, gerador, _ = cenario
+    gerador.copiar_arte = lambda imagem, tipo: {
+        "entendeu": True, "resposta": "ok", "texto_posicao": "em_cima", "texto_estilo": "caixa",
+        "fonte": "condensada", "chamada": "Venha garantir o seu!", "mostrar_preco": False}
+    cadastrar(conversa)
+    enviar(conversa, imagem=foto_de_verdade())
+    respostas = enviar(conversa, "exemplo", imagem=foto_de_verdade())
+    assert isinstance(respostas[1], Imagem)
+    ajustes = banco.buscar_loja(TEL).ajustes_story
+    assert ajustes["texto_estilo"] == "caixa" and ajustes["chamada"] == "Venha garantir o seu!"

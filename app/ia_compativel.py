@@ -129,8 +129,11 @@ def _ajuste_tolerante(texto: str) -> dict | None:
             continue
         if isinstance(valor, str):
             v = valor.strip().lower().replace("-", "_").replace(" ", "_")
-            if chave in ("logo_posicao", "texto_posicao", "texto_alinhamento"):
+            if chave in ("logo_posicao", "texto_posicao", "texto_alinhamento", "texto_estilo",
+                         "fonte", "chamada_posicao"):
                 valor = v
+            elif chave in ("chamada", "resposta", "titulo", "preco"):
+                valor = valor.strip()
             elif v in ("true", "sim", "false", "nao", "não"):
                 valor = v in ("true", "sim")
             elif chave in ("logo_tamanho", "texto_tamanho", "escurecer"):

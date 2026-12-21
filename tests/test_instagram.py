@@ -286,3 +286,12 @@ def test_cor_que_combina_usa_a_cor_da_foto_ou_a_contraria():
     assert b > r and b > g  # amarelo sumiria no fundo amarelo: vira a cor contrária (azul)
 
     assert cor_que_combina(Image.new("RGB", (50, 50), "gray"), (128, 128, 128)) == ""
+
+
+@pytest.mark.parametrize("tamanho", [(900, 1600), (600, 560), (1600, 900)])
+def test_story_em_caixa_com_chamada(tamanho):
+    from app.imagem import montar_story
+    ajustes = {"texto_posicao": "em_cima", "texto_estilo": "caixa", "fonte": "condensada",
+               "chamada": "Venha garantir o seu com os melhores preços!!!", "chamada_posicao": "embaixo"}
+    arte = montar_story(foto(*tamanho), "PS5 Digital", "R$ 3.999", "Unicell", modelo="simples", ajustes=ajustes)
+    assert Image.open(io.BytesIO(arte)).size == (1080, 1920)
