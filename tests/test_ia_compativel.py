@@ -98,7 +98,8 @@ def test_ajuste_ilegivel_explica_o_motivo():
         gerador.ajustar_arte("logo maior", {})
 
 
-def test_carrossel_manda_ate_5_fotos_reduzidas_e_avisa_a_ia():
+def test_carrossel_vai_para_a_ia_num_mosaico_so():
+    import base64
     import io
     from PIL import Image
 
@@ -111,11 +112,11 @@ def test_carrossel_manda_ate_5_fotos_reduzidas_e_avisa_a_ia():
     ok = '{"produto": "capinhas", "legenda": "Chegaram!", "hashtags": ["#capinha"]}'
     gerador = GeradorCompativel("u", "k", "m", cliente_falso([ok], enviados))
 
-    gerador.gerar(foto(), "image/png", LOJA, "", mais_imagens=[(foto(), "image/png")] * 6)
+    gerador.gerar(foto(), "image/png", LOJA, "", mais_imagens=[(foto(), "image/png")] * 3)
 
     conteudo = enviados[0]["messages"][1]["content"]
     imagens = [c for c in conteudo if c["type"] == "image_url"]
-    assert len(imagens) == 5  # o limite do provedor
-    assert all(i["image_url"]["url"].startswith("data:image/jpeg;base64,") for i in imagens)
-    assert "CARROSSEL COM 7 FOTOS" in conteudo[0]["text"]
-    assert "5 primeiras" in conteudo[0]["text"]
+    assert len(imagens) == 1  # as 4 fotos numa imagem só: gasta como uma foto
+    dados = base64.b64decode(imagens[0]["image_url"]["url"].split(",", 1)[1])
+    assert max(Image.open(io.BytesIO(dados)).size) <= 1024
+    assert "CARROSSEL COM 4 FOTOS" in conteudo[0]["text"] and "grade" in conteudo[0]["text"]

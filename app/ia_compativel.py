@@ -15,10 +15,12 @@ from pydantic import ValidationError
 from .banco import Loja
 from .config import MAX_TOKENS_IA
 from .arte import POSICOES_LOGO, POSICOES_TEXTO, FORMATO_JSON_ARTE, INSTRUCOES_ARTE, INSTRUCOES_EXEMPLO, AjusteArte, montar_pedido_arte
-from .ia import INSTRUCOES, Legenda, _juntar_fotos, _limpar_hashtags, _montar_pedido
+from .ia import INSTRUCOES, Legenda, _limpar_hashtags, _montar_pedido
+from .imagem import montar_mosaico
 
-# Alguns provedores (o Groq, por exemplo) aceitam poucas imagens por pedido.
-MAX_FOTOS_IA = 5
+# O plano grátis do Groq aceita pouco por minuto e cada foto gasta muito.
+# No carrossel, as fotos vão juntas num mosaico (uma imagem só, numerada).
+MAX_FOTOS_IA = 9
 
 FORMATO_JSON = """
 
@@ -46,13 +48,17 @@ class GeradorCompativel:
         ajustes: list[str] | None = None,
         mais_imagens: list[tuple[bytes, str]] | None = None,
     ) -> dict:
-        fotos = _juntar_fotos(imagem, tipo_imagem, mais_imagens)
+        fotos = [(imagem, tipo_imagem), *(mais_imagens or [])]
         pedido = _montar_pedido(loja, estilo, texto_do_lojista, legenda_anterior, ajustes,
                                 len(fotos), min(len(fotos), MAX_FOTOS_IA))
+        if len(fotos) > 1:
+            pedido += ("\nAs fotos estão juntas numa imagem só, em grade, cada uma com o seu "
+                       "número no canto (a foto 1 é a primeira do carrossel).")
+            fotos = [(montar_mosaico([d for d, _ in fotos[:MAX_FOTOS_IA]]), "image/jpeg")]
         imagens = [
             {"type": "image_url",
              "image_url": {"url": f"data:{tipo};base64,{base64.standard_b64encode(dados).decode('utf-8')}"}}
-            for dados, tipo in fotos[:MAX_FOTOS_IA]
+            for dados, tipo in fotos
         ]
         mensagens = [
             {"role": "system", "content": INSTRUCOES + FORMATO_JSON},

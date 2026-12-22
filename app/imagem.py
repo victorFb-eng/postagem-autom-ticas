@@ -85,6 +85,29 @@ def reduzir_para_ia(dados: bytes, lado_max: int = 768) -> bytes:
     return saida.getvalue()
 
 
+def montar_mosaico(fotos: list[bytes], lado: int = 1024) -> bytes:
+    """Junta as fotos numa imagem só (grade numerada), para a IA olhar o carrossel inteiro
+    gastando o mesmo que uma foto. Até 4 fotos: grade 2x2; até 9: grade 3x3."""
+    fotos = fotos[:9]
+    colunas = 1 if len(fotos) == 1 else 2 if len(fotos) <= 4 else 3
+    linhas = -(-len(fotos) // colunas)
+    celula = lado // colunas
+    tela = Image.new("RGB", (celula * colunas, celula * linhas), "white")
+    desenho = ImageDraw.Draw(tela)
+    fonte = _fonte(max(24, celula // 9))
+    for numero, dados in enumerate(fotos):
+        foto = ImageOps.exif_transpose(Image.open(io.BytesIO(dados))).convert("RGB")
+        foto.thumbnail((celula - 8, celula - 8), Image.LANCZOS)
+        x, y = (numero % colunas) * celula, (numero // colunas) * celula
+        tela.paste(foto, (x + (celula - foto.width) // 2, y + (celula - foto.height) // 2))
+        desenho.rectangle((x + 6, y + 6, x + 6 + celula // 7, y + 6 + celula // 7), fill="black")
+        desenho.text((x + 6 + celula // 14, y + 6 + celula // 14), str(numero + 1), fill="white",
+                     font=fonte, anchor="mm")
+    saida = io.BytesIO()
+    tela.save(saida, "JPEG", quality=85)
+    return saida.getvalue()
+
+
 def preparar_carrossel(fotos: list[bytes], formato: str = "desfocado") -> list[bytes]:
     """Prepara as fotos do carrossel. O Instagram exige o mesmo formato em todas:
     a primeira decide (em pé, quadrada ou deitada) e as outras se encaixam nela."""

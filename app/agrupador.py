@@ -5,6 +5,9 @@ tempo (um álbum do WhatsApp chega assim, uma foto de cada vez), ele junta e
 espera de novo. Quando as fotos param de chegar, manda tudo de uma vez:
 1 foto vira post normal, 2 ou mais viram carrossel.
 
+Num álbum, o WhatsApp avisa antes quantas fotos vêm. Aí o robô espera até
+chegarem todas (ou até ESPERA_ALBUM segundos, se alguma se perder).
+
 Se o lojista escrever um texto enquanto as fotos ainda estão chegando (ex.:
 "capinhas R$ 30"), o texto vira a descrição das fotos e elas são enviadas na hora.
 """
@@ -14,7 +17,8 @@ from typing import Callable
 
 from .conversa import Mensagem
 
-ESPERA_PADRAO = 5.0  # segundos sem chegar foto nova para considerar que acabou
+ESPERA_PADRAO = 8.0  # segundos sem chegar foto nova para considerar que acabou
+ESPERA_ALBUM = 40.0  # num álbum, o máximo para esperar as fotos que faltam
 
 
 def juntar(mensagens: list[Mensagem]) -> Mensagem:
@@ -31,18 +35,36 @@ def juntar(mensagens: list[Mensagem]) -> Mensagem:
 
 
 class AgrupadorDeFotos:
-    def __init__(self, ao_terminar: Callable[[Mensagem], None], espera: float = ESPERA_PADRAO):
+    def __init__(self, ao_terminar: Callable[[Mensagem], None], espera: float = ESPERA_PADRAO,
+                 espera_album: float = ESPERA_ALBUM):
         self.ao_terminar = ao_terminar
         self.espera = espera
+        self.espera_album = espera_album
+        self._esperadas: dict[str, int] = {}  # telefone -> fotos que o álbum avisou
         self._trava = threading.Lock()
         self._pendentes: dict[str, list[Mensagem]] = {}
         self._relogios: dict[str, threading.Timer] = {}
 
+    def esperar_album(self, telefone: str, quantidade: int):
+        """O WhatsApp avisou que vem um álbum com `quantidade` fotos."""
+        if quantidade <= 0:
+            return
+        with self._trava:
+            fotos = self._pendentes.setdefault(telefone, [])
+            self._esperadas[telefone] = len([m for m in fotos if m.imagem is not None]) + quantidade
+            self._reiniciar_relogio(telefone)
+
     def adicionar_foto(self, msg: Mensagem):
         """Guarda a foto e (re)começa a contagem para esse telefone."""
         with self._trava:
-            self._pendentes.setdefault(msg.telefone, []).append(msg)
-            self._reiniciar_relogio(msg.telefone)
+            fotos = self._pendentes.setdefault(msg.telefone, [])
+            fotos.append(msg)
+            esperadas = self._esperadas.get(msg.telefone)
+            completo = esperadas is not None and len([m for m in fotos if m.imagem is not None]) >= esperadas
+            if not completo:
+                self._reiniciar_relogio(msg.telefone)
+        if completo:
+            self.terminar(msg.telefone)  # o álbum chegou inteiro: não precisa esperar mais
 
     def tem_fotos(self, telefone: str) -> bool:
         with self._trava:
@@ -56,8 +78,13 @@ class AgrupadorDeFotos:
         with self._trava:
             if msg.telefone not in self._pendentes:
                 return False
-            self._pendentes[msg.telefone].append(Mensagem(telefone=msg.telefone, texto=msg.texto))
-        self.terminar(msg.telefone)
+            mensagens = self._pendentes[msg.telefone]
+            mensagens.append(Mensagem(telefone=msg.telefone, texto=msg.texto))
+            fotos = len([m for m in mensagens if m.imagem is not None])
+            # Álbum ainda incompleto: guarda o texto e continua esperando as fotos que faltam.
+            falta_foto = fotos < self._esperadas.get(msg.telefone, 1)
+        if not falta_foto:
+            self.terminar(msg.telefone)
         return True
 
     def terminar(self, telefone: str):
@@ -67,8 +94,9 @@ class AgrupadorDeFotos:
             if relogio:
                 relogio.cancel()
             mensagens = self._pendentes.pop(telefone, None)
-        if mensagens:
-            fotos = [m for m in mensagens if m.imagem is not None]
+            self._esperadas.pop(telefone, None)
+        fotos = [m for m in mensagens or [] if m.imagem is not None]
+        if fotos:
             junta = juntar(fotos)
             # Texto mandado depois das fotos também entra na descrição.
             extras = [m.texto.strip() for m in mensagens if m.imagem is None and m.texto.strip()]
@@ -79,7 +107,8 @@ class AgrupadorDeFotos:
         antigo = self._relogios.get(telefone)
         if antigo:
             antigo.cancel()
-        relogio = threading.Timer(self.espera, self.terminar, args=[telefone])
+        espera = self.espera_album if telefone in self._esperadas else self.espera
+        relogio = threading.Timer(espera, self.terminar, args=[telefone])
         relogio.daemon = True
         self._relogios[telefone] = relogio
         relogio.start()

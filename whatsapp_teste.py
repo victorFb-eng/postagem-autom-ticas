@@ -81,6 +81,13 @@ def ao_receber(_: NewClient, evento: MessageEv):
         return
 
     msg = Mensagem(telefone=telefone_de(origem))
+    album = evento.Message.albumMessage
+    if album.ByteSize() > 0:
+        # Vem um álbum: o WhatsApp avisa quantas fotos antes de mandar cada uma.
+        chats[msg.telefone] = evento.Info.MessageSource.Chat
+        log.info("Álbum de %s com %d fotos chegando...", msg.telefone, album.expectedImageCount)
+        agrupador.esperar_album(msg.telefone, album.expectedImageCount)
+        return
     imagem = evento.Message.imageMessage
     if imagem.ByteSize() > 0:
         msg.imagem = cliente.download_any(evento.Message)

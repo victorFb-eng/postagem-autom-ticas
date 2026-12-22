@@ -64,3 +64,20 @@ def test_texto_sem_fotos_esperando_segue_normal():
 def test_juntar():
     msg = juntar([foto(1), foto(2)])
     assert msg.imagem == b"foto1" and msg.mais_imagens == [(b"foto2", "image/jpeg")]
+
+
+def test_album_espera_todas_as_fotos_e_manda_quando_completa():
+    agrupador, recebidas, pronto = montar(espera=0.05)
+    agrupador.espera_album = 60  # sem chegar todas, esperaria 1 minuto
+    agrupador.esperar_album(TEL, 3)
+    agrupador.adicionar_foto(foto(1))
+    import time
+    time.sleep(0.2)  # mais que a espera normal: o álbum avisou que vêm 3
+    assert recebidas == []
+    agrupador.adicionar_foto(foto(2))
+    agrupador.adicionar_texto(Mensagem(telefone=TEL, texto="capinhas"))  # ainda falta uma foto
+    assert recebidas == []
+    agrupador.adicionar_foto(foto(3))
+    assert len(recebidas) == 1  # completou: manda na hora
+    assert len(recebidas[0].mais_imagens) == 2
+    assert recebidas[0].texto == "capinhas"

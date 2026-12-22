@@ -504,3 +504,30 @@ def test_logo_nao_espera_outras_fotos(cenario):
     conversa.receber(Mensagem(TEL, texto="logo"))
     assert not conversa.juntar_fotos(foto)
     assert not conversa.juntar_fotos(Mensagem(TEL, texto="oi"))
+
+
+def test_limite_da_ia_explica_e_guarda_as_fotos(cenario):
+    conversa, banco, gerador, publicador = cenario
+    cadastrar(conversa)
+
+    def estourou(**kwargs):
+        raise RuntimeError("Error code: 413 - Request too large ... tokens per minute (TPM): Limit 7000")
+    gerador.gerar = estourou
+    respostas = conversa.receber(Mensagem(TEL, imagem=b"f1", tipo_imagem="image/jpeg",
+                                          mais_imagens=[(b"f2", "image/jpeg")]))
+    assert "1 minuto" in respostas[0] and "*3*" in respostas[0]
+    assert len(banco.buscar_estado(TEL).mais_imagens) == 1
+
+
+def test_depois_do_limite_responder_3_tenta_de_novo_com_as_fotos(cenario):
+    conversa, banco, gerador, publicador = cenario
+    cadastrar(conversa)
+    original = gerador.gerar
+
+    def estourou(**kwargs):
+        raise RuntimeError("Error code: 413 - Request too large")
+    gerador.gerar = estourou
+    conversa.receber(Mensagem(TEL, imagem=b"f1", tipo_imagem="image/jpeg", mais_imagens=[(b"f2", "image/jpeg")]))
+    gerador.gerar = original
+    respostas = conversa.receber(Mensagem(TEL, texto="3"))
+    assert "Carrossel com 2 fotos" in respostas[0]

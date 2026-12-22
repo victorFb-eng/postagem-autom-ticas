@@ -140,9 +140,9 @@ O robô posta quando você aprova, se no `.env` estiver `PUBLICADOR=instagram`. 
 
 Não tem botão nem comando: mande **várias fotos seguidas** (ou um álbum) e elas viram um carrossel.
 
-- O robô espera **5 segundos** sem chegar foto nova para considerar que acabou (dá para mudar com `ESPERA_FOTOS=` no `.env`). Uma foto só continua sendo um post normal.
-- Escreva o preço ou a descrição junto de qualquer foto, ou logo depois delas: o texto vale para o post inteiro (e manda na hora, sem esperar os 5 segundos).
-- A IA olha as fotos juntas e escreve **uma legenda** para o carrossel. Até 10 fotos (limite do Instagram); com o Groq, a IA olha as 5 primeiras.
+- Num **álbum**, o WhatsApp avisa quantas fotos vêm e o robô espera chegarem todas. Fotos mandadas uma por uma: ele espera **8 segundos** sem chegar foto nova (dá para mudar com `ESPERA_FOTOS=` no `.env`). Uma foto só continua sendo um post normal.
+- Escreva o preço ou a descrição junto de qualquer foto, ou logo depois delas: o texto vale para o post inteiro (e manda na hora, sem esperar).
+- A IA olha as fotos juntas e escreve **uma legenda** para o carrossel. Até 10 fotos (limite do Instagram). Com o Groq, as fotos vão para a IA juntas num **mosaico** (uma imagem só, numerada), porque o plano grátis aceita pouco por minuto.
 - Todas as fotos saem no formato da primeira (em pé, quadrada ou deitada), como o Instagram exige.
 - O story (opções 4, 5 e 6) usa a primeira foto.
 - No simulador: `/foto f1.jpg f2.jpg f3.jpg capinhas R$ 30`.

@@ -298,9 +298,14 @@ A `Mensagem` ganhou `mais_imagens` (as outras fotos) e o estado da conversa guar
 
 São três passos: criar um contêiner para **cada foto** (com `is_carousel_item=true`, sem legenda), criar o contêiner do **carrossel** (`media_type=CAROUSEL`, com a lista dos filhos e a legenda) e publicar esse último. O Instagram corta todas as fotos no formato da primeira, então o código já prepara todas assim (`preparar_carrossel`).
 
+### O primeiro teste real: dois problemas
+
+1. **Leu só a primeira foto.** Num álbum, o celular envia uma foto de cada vez, e entre uma e outra passaram mais de 5 segundos. O robô achou que tinha acabado. Solução: o WhatsApp manda antes um aviso de álbum (`albumMessage`) dizendo **quantas fotos vêm**; agora o robô espera chegarem todas (até 40 segundos). Para fotos mandadas uma por uma, a espera passou para 8 segundos.
+2. **Erro 413 do Groq** ("Request too large... tokens per minute: Limit 7000"). No plano grátis, o Groq aceita no máximo 7.000 tokens por minuto, e cada foto gasta muitos. Solução: as fotos do carrossel vão para a IA juntas num **mosaico** (uma imagem só, em grade, cada foto com o número no canto), que gasta o mesmo que uma foto. E, se o limite estourar mesmo assim, o robô explica e guarda as fotos: é só responder **3** depois de 1 minuto. (Responder qualquer coisa depois de uma falha também quebrava; foi corrigido.)
+
 ### A IA olhando várias fotos
 
-A IA recebe todas as fotos num pedido só e o aviso "este post é um carrossel com N fotos": se forem produtos diferentes, ela fala da variedade; se for o mesmo produto de vários ângulos, fala dele. Para não estourar o limite gratuito do Groq, as fotos vão **reduzidas** (até 768 pixels) e no máximo **5** por pedido.
+A IA recebe todas as fotos num pedido só e o aviso "este post é um carrossel com N fotos": se forem produtos diferentes, ela fala da variedade; se for o mesmo produto de vários ângulos, fala dele. Com o Claude, as fotos vão separadas e reduzidas (até 768 pixels). Com o Groq, vão no mosaico (ver acima).
 
 ---
 

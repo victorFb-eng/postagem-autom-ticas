@@ -259,6 +259,12 @@ class Conversa:
     def _responder_aprovacao(self, loja, estado, texto, comando) -> list[str]:
         legenda = estado.legenda_atual
 
+        if legenda is None:  # a legenda não chegou a ser criada (ex.: limite da IA)
+            if comando in CANCELAR:
+                self.banco.salvar_estado(loja.telefone, EstadoConversa())
+                return ["Cancelado. Quando quiser, manda outra foto 📸"]
+            return self._gerar_e_mostrar(loja, estado)  # qualquer resposta tenta de novo
+
         if comando in APROVAR:
             return self._postar(loja, estado, feed=True, story=False)
         if comando in FEED_E_STORY:
@@ -511,6 +517,10 @@ class Conversa:
             )
         except Exception as erro:
             self.banco.salvar_estado(loja.telefone, estado)
+            texto_erro = str(erro)
+            if "413" in texto_erro or "429" in texto_erro or "per minute" in texto_erro.lower():
+                return ["⚠️ A IA gratuita chegou no limite por minuto. Espere *1 minuto* e "
+                        "responda *3* para eu tentar de novo (as fotos ficam guardadas)."]
             return [f"⚠️ Deu um problema ao criar a legenda ({erro}). Tente mandar de novo."]
         estado.legenda_atual = legenda
         estado.editando_arte = False  # voltou ao menu principal: texto livre ajusta a legenda
