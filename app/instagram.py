@@ -22,7 +22,10 @@ import time
 
 import httpx
 
-from .imagem import preparar_para_instagram
+from .imagem import preparar_carrossel, preparar_para_instagram
+
+
+MAX_CARROSSEL = 10  # limite do Instagram
 
 
 class ErroInstagram(RuntimeError):
@@ -171,6 +174,20 @@ class PublicadorInstagram:
         with open(imagem_caminho, "rb") as f:
             jpeg = preparar_para_instagram(f.read(), self.formato_foto)
         return self._publicar_conteiner(image_url=self.hospedagem.enviar(jpeg), caption=texto)
+
+    def publicar_carrossel(self, imagens: list[str], texto: str) -> str:
+        """Posta várias fotos num post só (carrossel, até 10)."""
+        fotos = []
+        for caminho in imagens[:MAX_CARROSSEL]:
+            with open(caminho, "rb") as f:
+                fotos.append(f.read())
+        filhos = []
+        for jpeg in preparar_carrossel(fotos, self.formato_foto):
+            item = self._chamar("POST", f"{self.usuario_id}/media",
+                                image_url=self.hospedagem.enviar(jpeg), is_carousel_item="true")["id"]
+            self._esperar_ficar_pronto(item)
+            filhos.append(item)
+        return self._publicar_conteiner(media_type="CAROUSEL", children=",".join(filhos), caption=texto)
 
     def publicar_story(self, imagem_caminho: str) -> str:
         with open(imagem_caminho, "rb") as f:

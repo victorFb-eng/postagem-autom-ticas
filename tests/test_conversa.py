@@ -17,6 +17,10 @@ class PublicadorDeTeste:
         self.posts.append((imagem_caminho, texto))
         return "https://instagram.com/p/teste"
 
+    def publicar_carrossel(self, imagens, texto):
+        self.posts.append((list(imagens), texto))
+        return "https://instagram.com/p/carrossel"
+
 
 class GeradorEspiao(GeradorFalso):
     """IA falsa que guarda o que recebeu, para conferir o aprendizado."""
@@ -452,3 +456,51 @@ def test_exemplo_copia_caixa_e_chamada(cenario):
     assert isinstance(respostas[1], Imagem)
     ajustes = banco.buscar_loja(TEL).ajustes_story
     assert ajustes["texto_estilo"] == "caixa" and ajustes["chamada"] == "Venha garantir o seu!"
+
+
+# ---------------------------------------------------------------------------
+# Carrossel (várias fotos de uma vez)
+# ---------------------------------------------------------------------------
+def test_varias_fotos_viram_carrossel(cenario):
+    conversa, banco, gerador, publicador = cenario
+    cadastrar(conversa)
+    msg = Mensagem(TEL, texto="capinhas R$ 30", imagem=b"f1", tipo_imagem="image/jpeg",
+                   mais_imagens=[(b"f2", "image/jpeg"), (b"f3", "image/png")])
+
+    assert "3 fotos" in conversa.aviso_de_espera(msg)
+    respostas = conversa.receber(msg)
+
+    assert "Carrossel com 3 fotos" in respostas[0]
+    assert [d for d, _ in gerador.chamadas[-1]["mais_imagens"]] == [b"f2", b"f3"]
+
+    respostas = conversa.receber(Mensagem(TEL, texto="1"))
+    imagens, texto = publicador.posts[-1]
+    assert isinstance(imagens, list) and len(imagens) == 3
+    assert "carrossel" in " ".join(respostas)
+
+
+def test_carrossel_mantem_as_fotos_ao_pedir_outra_legenda(cenario):
+    conversa, banco, gerador, publicador = cenario
+    cadastrar(conversa)
+    conversa.receber(Mensagem(TEL, imagem=b"f1", tipo_imagem="image/jpeg", mais_imagens=[(b"f2", "image/jpeg")]))
+    conversa.receber(Mensagem(TEL, texto="3"))
+    assert len(gerador.chamadas[-1]["mais_imagens"]) == 1
+
+
+def test_carrossel_com_mais_de_10_fotos_usa_as_10_primeiras(cenario):
+    conversa, banco, gerador, publicador = cenario
+    cadastrar(conversa)
+    respostas = conversa.receber(Mensagem(TEL, imagem=b"f0", tipo_imagem="image/jpeg",
+                                          mais_imagens=[(b"f", "image/jpeg")] * 12))
+    assert "10 primeiras" in respostas[0]
+    assert len(banco.buscar_estado(TEL).mais_imagens) == 9
+
+
+def test_logo_nao_espera_outras_fotos(cenario):
+    conversa, banco, gerador, publicador = cenario
+    cadastrar(conversa)
+    foto = Mensagem(TEL, imagem=b"f1", tipo_imagem="image/jpeg")
+    assert conversa.juntar_fotos(foto)
+    conversa.receber(Mensagem(TEL, texto="logo"))
+    assert not conversa.juntar_fotos(foto)
+    assert not conversa.juntar_fotos(Mensagem(TEL, texto="oi"))

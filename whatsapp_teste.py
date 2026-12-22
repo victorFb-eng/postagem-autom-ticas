@@ -22,8 +22,9 @@ from neonize.client import NewClient
 from neonize.events import ConnectedEv, MessageEv
 from neonize.utils.message import extract_text
 
+from app.agrupador import AgrupadorDeFotos
 from app.banco import Banco
-from app.config import CAMINHO_BANCO, NUMEROS_PERMITIDOS
+from app.config import CAMINHO_BANCO, ESPERA_FOTOS, NUMEROS_PERMITIDOS
 from app.conversa import Conversa, Imagem, Mensagem
 from app.provedores import criar_gerador, criar_publicador
 from app.whatsapp_nao_oficial import deve_responder, origem_do_evento, telefone_de
@@ -43,6 +44,8 @@ cliente = NewClient("whatsapp_sessao.db")
 # Ids das mensagens que o próprio robô enviou. No chat "Você" elas voltam como
 # mensagens "minhas"; sem isso o robô responderia a si mesmo para sempre.
 enviadas_pelo_robo: set[str] = set()
+chats = {}  # telefone -> conversa do WhatsApp, para responder quando as fotos terminarem de chegar
+agrupador = AgrupadorDeFotos(lambda msg: processar(msg), espera=ESPERA_FOTOS)
 trava = threading.RLock()  # uma mensagem por vez, para a conversa não se embaralhar
 
 # Caractere invisível no fim de toda mensagem do robô: segunda proteção contra loop.
@@ -98,7 +101,26 @@ def ao_receber(_: NewClient, evento: MessageEv):
             return  # figurinha, áudio, reação etc.
 
     chat = evento.Info.MessageSource.Chat
+    chats[msg.telefone] = chat
     log.info("Mensagem de %s: %s", msg.telefone, "[foto] " + msg.texto if msg.imagem else msg.texto)
+
+    # Fotos seguidas viram carrossel: o agrupador espera alguns segundos por outras.
+    with trava:
+        juntar = conversa.juntar_fotos(msg)
+    if juntar:
+        agrupador.adicionar_foto(msg)
+        return
+    if msg.imagem is None and agrupador.adicionar_texto(msg):
+        return  # o texto virou a descrição das fotos que estavam chegando
+    agrupador.terminar(msg.telefone)  # se havia fotos guardadas, elas vão antes
+    processar(msg)
+
+
+def processar(msg: Mensagem):
+    """Passa a mensagem (ou o grupo de fotos) para a conversa e manda as respostas."""
+    chat = chats[msg.telefone]
+    if msg.mais_imagens:
+        log.info("Carrossel de %s com %d fotos", msg.telefone, len(msg.mais_imagens) + 1)
     with trava:
         aviso = conversa.aviso_de_espera(msg)
         if aviso:

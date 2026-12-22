@@ -277,6 +277,33 @@ Por que não usar uma IA que desenha a imagem inteira? Porque ela pode **alterar
 
 ---
 
+## Etapa 7: carrossel automático
+
+O cliente pediu carrossel, e a ideia foi não criar mais um botão: **várias fotos seguidas já viram carrossel**.
+
+### O problema: o WhatsApp manda uma foto de cada vez
+
+Mesmo num álbum, cada foto chega como uma mensagem separada. Se o robô respondesse cada uma na hora, faria três legendas para três fotos. A solução é o **agrupador** (`app/agrupador.py`): quando chega uma foto, ele espera alguns segundos; se chegar outra, junta e recomeça a contagem. Quando as fotos param de chegar, manda tudo de uma vez para a conversa. É a técnica chamada *debounce* ("esperar a pessoa terminar").
+
+Detalhes que precisaram de cuidado:
+- **Logo e exemplo não esperam**: quando o robô está esperando a logo ou uma arte de exemplo, a foto vai na hora (`Conversa.juntar_fotos`).
+- **Texto no meio**: se a pessoa escreve "capinhas R$ 30" enquanto as fotos chegam, o texto vira a descrição delas e o grupo é enviado na hora.
+- O agrupador usa um **relógio por telefone** (`threading.Timer`), para duas lojas mandando fotos ao mesmo tempo não se misturarem.
+
+### A conversa guarda a lista de fotos
+
+A `Mensagem` ganhou `mais_imagens` (as outras fotos) e o estado da conversa guarda os caminhos delas. Pedir outra legenda ou ajustar continua usando todas as fotos. Ao aprovar, o publicador chama `publicar_carrossel` em vez de `publicar`.
+
+### Como o Instagram posta um carrossel
+
+São três passos: criar um contêiner para **cada foto** (com `is_carousel_item=true`, sem legenda), criar o contêiner do **carrossel** (`media_type=CAROUSEL`, com a lista dos filhos e a legenda) e publicar esse último. O Instagram corta todas as fotos no formato da primeira, então o código já prepara todas assim (`preparar_carrossel`).
+
+### A IA olhando várias fotos
+
+A IA recebe todas as fotos num pedido só e o aviso "este post é um carrossel com N fotos": se forem produtos diferentes, ela fala da variedade; se for o mesmo produto de vários ângulos, fala dele. Para não estourar o limite gratuito do Groq, as fotos vão **reduzidas** (até 768 pixels) e no máximo **5** por pedido.
+
+---
+
 ## Ambiente de desenvolvimento: problemas e soluções
 
 | Problema | Causa | Solução |
@@ -313,5 +340,5 @@ Por que não usar uma IA que desenha a imagem inteira? Porque ela pode **alterar
 7. ~~Logo e cor da marca no story.~~ Feito (falta o teste real).
 8. ~~Importar as legendas antigas~~, ~~modelos de story~~ e ~~ajustes da arte por texto~~. Feito (falta o teste real).
 9. **Moldura** personalizada (PNG com o layout da loja).
-10. **Carrossel** (pedido de cliente): várias fotos seguidas viram um post só.
+10. ~~**Carrossel**~~ (pedido de cliente): feito, automático (falta o teste real).
 11. **Vídeo e Reels** (prometido): a IA analisa um quadro do vídeo e o robô posta como Reels.

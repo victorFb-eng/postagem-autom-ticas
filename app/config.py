@@ -16,6 +16,8 @@ CAMINHO_BANCO = os.getenv("CAMINHO_BANCO", "dados/banco.sqlite3")
 
 # Números que podem conversar com o robô no WhatsApp de teste (separados por vírgula).
 # O chat "Você" (conversa consigo mesmo) sempre funciona, mesmo sem nada aqui.
+# Segundos que o robô espera por mais fotos antes de responder (várias fotos = carrossel).
+ESPERA_FOTOS = float(os.getenv("ESPERA_FOTOS", "5"))
 NUMEROS_PERMITIDOS = [n.strip() for n in os.getenv("NUMEROS_PERMITIDOS", "").split(",") if n.strip()]
 
 # Onde postar: "fake" (salva na pasta saida/) ou "instagram".

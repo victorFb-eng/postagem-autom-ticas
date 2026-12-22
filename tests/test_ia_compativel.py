@@ -96,3 +96,26 @@ def test_ajuste_ilegivel_explica_o_motivo():
     gerador = GeradorCompativel("u", "k", "m", cliente_falso(["não sei", "também não"], []))
     with pytest.raises(RuntimeError, match="fora do formato"):
         gerador.ajustar_arte("logo maior", {})
+
+
+def test_carrossel_manda_ate_5_fotos_reduzidas_e_avisa_a_ia():
+    import io
+    from PIL import Image
+
+    def foto():
+        saida = io.BytesIO()
+        Image.new("RGB", (2000, 1500), "red").save(saida, "PNG")
+        return saida.getvalue()
+
+    enviados = []
+    ok = '{"produto": "capinhas", "legenda": "Chegaram!", "hashtags": ["#capinha"]}'
+    gerador = GeradorCompativel("u", "k", "m", cliente_falso([ok], enviados))
+
+    gerador.gerar(foto(), "image/png", LOJA, "", mais_imagens=[(foto(), "image/png")] * 6)
+
+    conteudo = enviados[0]["messages"][1]["content"]
+    imagens = [c for c in conteudo if c["type"] == "image_url"]
+    assert len(imagens) == 5  # o limite do provedor
+    assert all(i["image_url"]["url"].startswith("data:image/jpeg;base64,") for i in imagens)
+    assert "CARROSSEL COM 7 FOTOS" in conteudo[0]["text"]
+    assert "5 primeiras" in conteudo[0]["text"]

@@ -11,6 +11,7 @@ from typing import Protocol
 import anthropic
 from pydantic import BaseModel, Field
 
+from .imagem import reduzir_para_ia
 from .arte import INSTRUCOES_ARTE, INSTRUCOES_EXEMPLO, AjusteArte, montar_pedido_arte
 from .banco import Loja
 from .config import MODELO_IA
@@ -64,7 +65,10 @@ class Gerador(Protocol):
         texto_do_lojista: str = "",
         legenda_anterior: dict | None = None,
         ajustes: list[str] | None = None,
-    ) -> dict: ...
+        mais_imagens: list[tuple[bytes, str]] | None = None,
+    ) -> dict:
+        """mais_imagens: as outras fotos do carrossel, como (bytes, tipo)."""
+        ...
 
     def ajustar_arte(self, pedido: str, atual: dict) -> dict:
         """Traduz um pedido como "logo maior" em mudanças na arte (formato de AjusteArte)."""
@@ -75,7 +79,8 @@ class Gerador(Protocol):
         ...
 
 
-def _montar_pedido(loja, estilo, texto_do_lojista, legenda_anterior, ajustes) -> str:
+def _montar_pedido(loja, estilo, texto_do_lojista, legenda_anterior, ajustes,
+                   fotos: int = 1, fotos_vistas: int | None = None) -> str:
     linhas = [
         "SOBRE A LOJA",
         f"Nome: {loja.nome or 'não informado'}",
@@ -100,7 +105,19 @@ def _montar_pedido(loja, estilo, texto_do_lojista, legenda_anterior, ajustes) ->
             linhas += [f"- {a}" for a in ajustes]
         else:
             linhas += ["", "O lojista não gostou. Escreva uma legenda diferente, com outra abordagem."]
-    linhas += ["", "Escreva a legenda para a foto acima."]
+    if fotos > 1:
+        vistas = fotos_vistas or fotos
+        linhas += [
+            "",
+            f"ESTE POST É UM CARROSSEL COM {fotos} FOTOS"
+            + (f" (você está vendo as {vistas} primeiras)" if vistas < fotos else "") + ".",
+            "Olhe todas e escreva UMA legenda para o post inteiro. Se forem produtos",
+            "diferentes, fale da variedade (ex.: 'chegaram várias cores'); se for o mesmo",
+            "produto de vários ângulos, fale dele. Em 'produto', resuma o que aparece.",
+            "Para 'titulo_story', use o produto da primeira foto (o story usa só ela).",
+        ]
+    else:
+        linhas += ["", "Escreva a legenda para a foto acima."]
     return "\n".join(linhas)
 
 
@@ -119,8 +136,10 @@ class GeradorClaude:
         texto_do_lojista: str = "",
         legenda_anterior: dict | None = None,
         ajustes: list[str] | None = None,
+        mais_imagens: list[tuple[bytes, str]] | None = None,
     ) -> dict:
-        pedido = _montar_pedido(loja, estilo, texto_do_lojista, legenda_anterior, ajustes)
+        fotos = _juntar_fotos(imagem, tipo_imagem, mais_imagens)
+        pedido = _montar_pedido(loja, estilo, texto_do_lojista, legenda_anterior, ajustes, len(fotos))
         resposta = self.cliente.beta.messages.parse(
             model=self.modelo,
             max_tokens=16000,
@@ -139,12 +158,12 @@ class GeradorClaude:
                             "type": "image",
                             "source": {
                                 "type": "base64",
-                                "media_type": tipo_imagem,
-                                "data": base64.standard_b64encode(imagem).decode("utf-8"),
+                                "media_type": tipo,
+                                "data": base64.standard_b64encode(dados).decode("utf-8"),
                             },
-                        },
-                        {"type": "text", "text": pedido},
-                    ],
+                        }
+                        for dados, tipo in fotos
+                    ] + [{"type": "text", "text": pedido}],
                 }
             ],
         )
@@ -195,6 +214,14 @@ def _copiar_arte_claude(self, imagem: bytes, tipo_imagem: str) -> dict:
 
 
 GeradorClaude.copiar_arte = _copiar_arte_claude
+
+
+def _juntar_fotos(imagem: bytes, tipo_imagem: str,
+                  mais_imagens: list[tuple[bytes, str]] | None) -> list[tuple[bytes, str]]:
+    """Lista de fotos para mandar à IA. Num carrossel, vão versões menores de todas."""
+    if not mais_imagens:
+        return [(imagem, tipo_imagem)]
+    return [(reduzir_para_ia(d), "image/jpeg") for d, _ in [(imagem, tipo_imagem), *mais_imagens]]
 
 
 def _limpar_hashtags(hashtags: list[str]) -> list[str]:

@@ -20,8 +20,8 @@ Para entender a lógica, as decisões e os passos de cada etapa, leia o [DIARIO.
 | 6d | Modelos de story: simples, limpo e completo | ✅ pronto, falta testar |
 | 6e | Ajustes da arte do story por texto (a arte aprende o gosto da loja) | ✅ pronto, falta testar |
 | 6f | Copiar o layout de uma arte que a loja já tem (comando *exemplo*) | ✅ pronto, falta testar |
-| 7 | Carrossel (várias fotos num post) | ⏳ próxima (pedido de cliente) |
-| 8 | Vídeo e Reels | 📌 prometido: entra depois do carrossel |
+| 7 | Carrossel (várias fotos num post), automático | ✅ pronto (falta o teste real) |
+| 8 | Vídeo e Reels | 📌 prometido: próxima etapa de conteúdo |
 
 ## Como o código está organizado
 
@@ -136,6 +136,17 @@ O robô posta quando você aprova, se no `.env` estiver `PUBLICADOR=instagram`. 
 | **6** | posta só o story |
 | **0** | cancela |
 
+### Carrossel (automático)
+
+Não tem botão nem comando: mande **várias fotos seguidas** (ou um álbum) e elas viram um carrossel.
+
+- O robô espera **5 segundos** sem chegar foto nova para considerar que acabou (dá para mudar com `ESPERA_FOTOS=` no `.env`). Uma foto só continua sendo um post normal.
+- Escreva o preço ou a descrição junto de qualquer foto, ou logo depois delas: o texto vale para o post inteiro (e manda na hora, sem esperar os 5 segundos).
+- A IA olha as fotos juntas e escreve **uma legenda** para o carrossel. Até 10 fotos (limite do Instagram); com o Groq, a IA olha as 5 primeiras.
+- Todas as fotos saem no formato da primeira (em pé, quadrada ou deitada), como o Instagram exige.
+- O story (opções 4, 5 e 6) usa a primeira foto.
+- No simulador: `/foto f1.jpg f2.jpg f3.jpg capinhas R$ 30`.
+
 A arte do story tem três modelos (comando **story simples**, **story limpo** ou **story completo**):
 
 | Modelo | Como fica |
@@ -216,4 +227,4 @@ python -m pytest
 ## Limitações atuais
 
 - Só fotos. Se mandar vídeo, o robô avisa que ainda não suporta. Vídeos entram depois (a ideia é tirar um quadro do vídeo para a IA analisar).
-- Instagram: posts de uma foto e stories. Ainda sem carrossel e Reels, e uma conta só (a do token no `.env`).
+- Instagram: posts de uma foto, carrossel e stories. Ainda sem Reels, e uma conta só (a do token no `.env`).

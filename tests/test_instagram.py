@@ -295,3 +295,33 @@ def test_story_em_caixa_com_chamada(tamanho):
                "chamada": "Venha garantir o seu com os melhores preços!!!", "chamada_posicao": "embaixo"}
     arte = montar_story(foto(*tamanho), "PS5 Digital", "R$ 3.999", "Unicell", modelo="simples", ajustes=ajustes)
     assert Image.open(io.BytesIO(arte)).size == (1080, 1920)
+
+
+# ---------------------------------------------------------------------------
+# Carrossel
+# ---------------------------------------------------------------------------
+def test_carrossel_deixa_todas_as_fotos_no_formato_da_primeira():
+    from app.imagem import preparar_carrossel
+    fotos = preparar_carrossel([foto(900, 1600), foto(3000, 1000), foto(1080, 1080)], "cortar")
+    proporcoes = [Image.open(io.BytesIO(f)).width / Image.open(io.BytesIO(f)).height for f in fotos]
+    assert all(abs(p - 4 / 5) < 0.01 for p in proporcoes)
+
+
+def test_publicar_carrossel(tmp_path):
+    caminhos = []
+    for numero, tamanho in enumerate([(900, 1600), (1600, 900), (1080, 1080)]):
+        caminho = tmp_path / f"foto{numero}.png"
+        caminho.write_bytes(foto(*tamanho))
+        caminhos.append(str(caminho))
+    api = InstagramFalso(status=["FINISHED"] * 4)
+
+    link = montar(api, usuario_id="17841").publicar_carrossel(caminhos, "Chegaram as capinhas!")
+
+    assert link == "https://www.instagram.com/p/abc/"
+    criacoes = [params for metodo, host, caminho, params in api.chamadas
+                if metodo == "POST" and caminho.endswith("/media")]
+    assert len(criacoes) == 4  # 3 fotos + o carrossel
+    assert all(c["is_carousel_item"] == "true" and "caption" not in c for c in criacoes[:3])
+    assert criacoes[3]["media_type"] == "CAROUSEL"
+    assert criacoes[3]["children"] == "conteiner1,conteiner1,conteiner1"
+    assert criacoes[3]["caption"] == "Chegaram as capinhas!"

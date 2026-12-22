@@ -31,8 +31,14 @@ LARGURA_MAX = 1440
 FORMATOS = ("desfocado", "branco", "preto", "cortar")
 
 
-def preparar_para_instagram(dados: bytes, formato: str = "desfocado") -> bytes:
-    """Recebe a foto (qualquer formato) e devolve um JPEG pronto para postar."""
+def preparar_para_instagram(dados: bytes, formato: str = "desfocado",
+                            proporcao_min: float = PROPORCAO_MIN,
+                            proporcao_max: float = PROPORCAO_MAX) -> bytes:
+    """Recebe a foto (qualquer formato) e devolve um JPEG pronto para postar.
+
+    proporcao_min/max: limites de largura/altura. O carrossel passa os dois
+    iguais, para todas as fotos ficarem do tamanho da primeira.
+    """
     if formato not in FORMATOS:
         raise ValueError(f"FORMATO_FOTO '{formato}' desconhecido. Use: {', '.join(FORMATOS)}")
     foto = Image.open(io.BytesIO(dados))
@@ -40,18 +46,18 @@ def preparar_para_instagram(dados: bytes, formato: str = "desfocado") -> bytes:
 
     largura, altura = foto.size
     proporcao = largura / altura
-    if proporcao < PROPORCAO_MIN:
-        tela = (round(altura * PROPORCAO_MIN), altura)        # alarga
-    elif proporcao > PROPORCAO_MAX:
-        tela = (largura, round(largura / PROPORCAO_MAX))      # aumenta a altura
+    if proporcao < proporcao_min:
+        tela = (round(altura * proporcao_min), altura)        # alarga
+    elif proporcao > proporcao_max:
+        tela = (largura, round(largura / proporcao_max))      # aumenta a altura
     else:
         tela = (largura, altura)
 
     if tela != foto.size:
         if formato == "cortar":
             # Mantém a largura (ou a altura) e corta o que sobra, pelo centro.
-            alvo = PROPORCAO_MIN if proporcao < PROPORCAO_MIN else PROPORCAO_MAX
-            corte = (largura, round(largura / alvo)) if proporcao < PROPORCAO_MIN else (round(altura * alvo), altura)
+            alvo = proporcao_min if proporcao < proporcao_min else proporcao_max
+            corte = (largura, round(largura / alvo)) if proporcao < proporcao_min else (round(altura * alvo), altura)
             foto = ImageOps.fit(foto, corte)
         else:
             if formato == "desfocado":
@@ -67,6 +73,27 @@ def preparar_para_instagram(dados: bytes, formato: str = "desfocado") -> bytes:
     saida = io.BytesIO()
     foto.save(saida, "JPEG", quality=90)
     return saida.getvalue()
+
+
+def reduzir_para_ia(dados: bytes, lado_max: int = 768) -> bytes:
+    """Versão menor da foto para a IA olhar. No carrossel vão várias fotos de uma vez,
+    e foto grande gasta muito do limite gratuito da IA."""
+    foto = ImageOps.exif_transpose(Image.open(io.BytesIO(dados))).convert("RGB")
+    foto.thumbnail((lado_max, lado_max), Image.LANCZOS)
+    saida = io.BytesIO()
+    foto.save(saida, "JPEG", quality=85)
+    return saida.getvalue()
+
+
+def preparar_carrossel(fotos: list[bytes], formato: str = "desfocado") -> list[bytes]:
+    """Prepara as fotos do carrossel. O Instagram exige o mesmo formato em todas:
+    a primeira decide (em pé, quadrada ou deitada) e as outras se encaixam nela."""
+    if not fotos:
+        return []
+    primeira = preparar_para_instagram(fotos[0], formato)
+    largura, altura = Image.open(io.BytesIO(primeira)).size
+    proporcao = largura / altura
+    return [primeira] + [preparar_para_instagram(f, formato, proporcao, proporcao) for f in fotos[1:]]
 
 
 # ---------------------------------------------------------------------------

@@ -10,9 +10,10 @@ Etapas da conversa:
 As respostas são textos ou Imagem (ex.: a prévia da arte do story).
 """
 
+import mimetypes
 import os
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .aprendizado import montar_estilo
 from .arte import aplicar, completar, cor_valida, interpretar_simples
@@ -20,6 +21,8 @@ from .imagem import MODELOS_STORY, cor_principal, montar_story, preparar_logo
 from .banco import Banco, EstadoConversa, Loja
 from .ia import Gerador
 from .publicador import Publicador
+
+MAX_FOTOS = 10  # o Instagram aceita até 10 fotos num carrossel
 
 APROVAR = {"1", "ok", "sim", "s", "aprovar", "aprovado", "aprovo", "posta", "postar", "pode postar", "feed"}
 VER_STORY = {"4", "story", "ver story", "ver o story", "arte"}
@@ -99,6 +102,8 @@ class Mensagem:
     texto: str = ""
     imagem: bytes | None = None
     tipo_imagem: str | None = None  # ex.: "image/jpeg"
+    # Outras fotos mandadas junto (álbum ou várias seguidas): viram carrossel.
+    mais_imagens: list[tuple[bytes, str]] = field(default_factory=list)
 
 
 class Conversa:
@@ -180,18 +185,35 @@ class Conversa:
                     self.banco.registrar(msg.telefone, estado.legenda_atual, "aprovada")
                 else:
                     self.banco.registrar(msg.telefone, estado.legenda_atual, "rejeitada", "trocou a foto")
+            extras = msg.mais_imagens[: MAX_FOTOS - 1]
             estado = EstadoConversa(
                 etapa="aguardando_aprovacao",
                 imagem_caminho=self._salvar_imagem(msg.imagem, msg.tipo_imagem),
                 imagem_tipo=msg.tipo_imagem or "image/jpeg",
                 texto_do_lojista=texto,
+                mais_imagens=[self._salvar_imagem(dados, tipo) for dados, tipo in extras],
             )
-            return self._gerar_e_mostrar(loja, estado)
+            respostas = self._gerar_e_mostrar(loja, estado)
+            if len(msg.mais_imagens) > len(extras):
+                respostas.insert(0, f"⚠️ O Instagram aceita até {MAX_FOTOS} fotos por carrossel. "
+                                    f"Usei as {MAX_FOTOS} primeiras.")
+            return respostas
 
         if estado.etapa == "aguardando_aprovacao":
             return self._responder_aprovacao(loja, estado, texto, comando)
 
         return [AJUDA]
+
+    def juntar_fotos(self, msg: Mensagem) -> bool:
+        """Se esta foto deve esperar outras para virar carrossel.
+
+        Não espera quando a foto é a logo ou um exemplo de arte: esses vão na hora.
+        """
+        if msg.imagem is None:
+            return False
+        estado = self.banco.buscar_estado(msg.telefone)
+        comando = (msg.texto or "").strip().lower()
+        return not (estado.esperando_logo or estado.esperando_exemplo or comando in ("logo", "exemplo"))
 
     def aviso_de_espera(self, msg: Mensagem) -> str | None:
         """O "aguarde" certo para mandar antes de processar uma imagem (ou None)."""
@@ -203,6 +225,9 @@ class Conversa:
             return "⏳ Analisando o seu exemplo..."
         if estado.esperando_logo or comando == "logo":
             return None  # salvar a logo é rápido
+        if msg.mais_imagens:
+            total = min(len(msg.mais_imagens) + 1, MAX_FOTOS)
+            return f"⏳ Recebi {total} fotos! Criando a legenda do carrossel..."
         return "⏳ Criando a legenda..."
 
     # ------------------------------------------------------------------
@@ -280,7 +305,12 @@ class Conversa:
         """Posta no feed e/ou no story. Se algo falhar, guarda a legenda para tentar de novo."""
         if feed and not estado.link_feed:
             try:
-                estado.link_feed = self.publicador.publicar(estado.imagem_caminho, formatar_post(estado.legenda_atual))
+                texto = formatar_post(estado.legenda_atual)
+                if estado.mais_imagens:
+                    estado.link_feed = self.publicador.publicar_carrossel(
+                        [estado.imagem_caminho, *estado.mais_imagens], texto)
+                else:
+                    estado.link_feed = self.publicador.publicar(estado.imagem_caminho, texto)
             except Exception as erro:  # não perde a legenda se a postagem falhar
                 opcao = "5" if story else "1"
                 return [f"⚠️ Não consegui postar agora ({erro}). Responda *{opcao}* para tentar de novo."]
@@ -463,6 +493,10 @@ class Conversa:
     def _gerar_e_mostrar(self, loja, estado, nova_abordagem: bool = False) -> list[str]:
         with open(estado.imagem_caminho, "rb") as f:
             imagem = f.read()
+        mais_imagens = []
+        for caminho in estado.mais_imagens:
+            with open(caminho, "rb") as f:
+                mais_imagens.append((f.read(), mimetypes.guess_type(caminho)[0] or "image/jpeg"))
         anterior = estado.legenda_atual if (estado.ajustes_pedidos or nova_abordagem) else None
         try:
             legenda = self.gerador.gerar(
@@ -473,6 +507,7 @@ class Conversa:
                 texto_do_lojista=estado.texto_do_lojista,
                 legenda_anterior=anterior,
                 ajustes=estado.ajustes_pedidos if not nova_abordagem else [],
+                **({"mais_imagens": mais_imagens} if mais_imagens else {}),
             )
         except Exception as erro:
             self.banco.salvar_estado(loja.telefone, estado)
@@ -480,7 +515,11 @@ class Conversa:
         estado.legenda_atual = legenda
         estado.editando_arte = False  # voltou ao menu principal: texto livre ajusta a legenda
         self.banco.salvar_estado(loja.telefone, estado)
-        return [f"Identifiquei: *{legenda['produto']}*\n\n{formatar_post(legenda)}", MENU]
+        cabecalho = f"Identifiquei: *{legenda['produto']}*"
+        if estado.mais_imagens:
+            cabecalho = (f"📸 *Carrossel com {len(estado.mais_imagens) + 1} fotos* "
+                         f"(o story usa a primeira)\n" + cabecalho)
+        return [f"{cabecalho}\n\n{formatar_post(legenda)}", MENU]
 
     def _salvar_imagem(self, imagem: bytes, tipo: str | None) -> str:
         os.makedirs(self.pasta_imagens, exist_ok=True)

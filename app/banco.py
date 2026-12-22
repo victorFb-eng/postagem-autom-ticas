@@ -37,6 +37,7 @@ class EstadoConversa:
     esperando_logo: bool = False  # a loja mandou "logo" e a próxima imagem é a logo
     editando_arte: bool = False  # depois da prévia do story, texto livre ajusta a arte
     esperando_exemplo: bool = False  # a loja mandou "exemplo" e a próxima imagem é uma arte modelo
+    mais_imagens: list[str] = field(default_factory=list)  # outras fotos do carrossel (a 1ª é imagem_caminho)
 
 
 class Banco:

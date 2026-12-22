@@ -15,7 +15,10 @@ from pydantic import ValidationError
 from .banco import Loja
 from .config import MAX_TOKENS_IA
 from .arte import POSICOES_LOGO, POSICOES_TEXTO, FORMATO_JSON_ARTE, INSTRUCOES_ARTE, INSTRUCOES_EXEMPLO, AjusteArte, montar_pedido_arte
-from .ia import INSTRUCOES, Legenda, _limpar_hashtags, _montar_pedido
+from .ia import INSTRUCOES, Legenda, _juntar_fotos, _limpar_hashtags, _montar_pedido
+
+# Alguns provedores (o Groq, por exemplo) aceitam poucas imagens por pedido.
+MAX_FOTOS_IA = 5
 
 FORMATO_JSON = """
 
@@ -41,16 +44,23 @@ class GeradorCompativel:
         texto_do_lojista: str = "",
         legenda_anterior: dict | None = None,
         ajustes: list[str] | None = None,
+        mais_imagens: list[tuple[bytes, str]] | None = None,
     ) -> dict:
-        pedido = _montar_pedido(loja, estilo, texto_do_lojista, legenda_anterior, ajustes)
-        foto = f"data:{tipo_imagem};base64,{base64.standard_b64encode(imagem).decode('utf-8')}"
+        fotos = _juntar_fotos(imagem, tipo_imagem, mais_imagens)
+        pedido = _montar_pedido(loja, estilo, texto_do_lojista, legenda_anterior, ajustes,
+                                len(fotos), min(len(fotos), MAX_FOTOS_IA))
+        imagens = [
+            {"type": "image_url",
+             "image_url": {"url": f"data:{tipo};base64,{base64.standard_b64encode(dados).decode('utf-8')}"}}
+            for dados, tipo in fotos[:MAX_FOTOS_IA]
+        ]
         mensagens = [
             {"role": "system", "content": INSTRUCOES + FORMATO_JSON},
             {
                 "role": "user",
                 "content": [
                     {"type": "text", "text": pedido},
-                    {"type": "image_url", "image_url": {"url": foto}},
+                    *imagens,
                 ],
             },
         ]

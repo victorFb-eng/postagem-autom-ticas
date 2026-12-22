@@ -11,6 +11,7 @@ Uso:
 """
 
 import mimetypes
+import os
 import shlex
 import sys
 
@@ -25,8 +26,10 @@ class GeradorFalso:
     """Finge ser a IA. Útil para testar a conversa sem gastar nada."""
 
     def gerar(self, imagem, tipo_imagem, loja, estilo, texto_do_lojista="",
-              legenda_anterior=None, ajustes=None):
+              legenda_anterior=None, ajustes=None, mais_imagens=None):
         extra = f" Ajustes aplicados: {'; '.join(ajustes)}." if ajustes else ""
+        if mais_imagens:
+            extra += f" Carrossel com {len(mais_imagens) + 1} fotos."
         return {
             "produto": "produto de teste",
             "legenda": f"Legenda de teste para {loja.nome}. {texto_do_lojista}{extra}".strip(),
@@ -50,7 +53,7 @@ def main():
     gerador = criar_gerador(sem_ia="--sem-ia" in sys.argv)
 
     conversa = Conversa(Banco(CAMINHO_BANCO), gerador, criar_publicador())
-    print("=== Simulador de WhatsApp ===  (/foto caminho.jpg  |  /sair)\n")
+    print("=== Simulador de WhatsApp ===  (/foto caminho.jpg [mais fotos...] [texto]  |  /sair)\n")
 
     while True:
         try:
@@ -68,16 +71,24 @@ def main():
             if len(partes) < 2:
                 print("Use: /foto caminho/da/foto.jpg [texto opcional]")
                 continue
-            caminho = partes[1]
+            # Vários caminhos seguidos = várias fotos (carrossel). O resto é o texto.
+            caminhos = [partes[1]]
+            for parte in partes[2:]:
+                if not os.path.isfile(parte):
+                    break
+                caminhos.append(parte)
             try:
-                with open(caminho, "rb") as f:
-                    msg.imagem = f.read()
+                fotos = []
+                for caminho in caminhos:
+                    with open(caminho, "rb") as f:
+                        fotos.append((f.read(), mimetypes.guess_type(caminho)[0] or "image/jpeg"))
             except OSError as erro:
                 print(f"Não consegui abrir a foto: {erro}")
                 continue
-            msg.tipo_imagem = mimetypes.guess_type(caminho)[0] or "image/jpeg"
-            msg.texto = " ".join(partes[2:])
-            print("(gerando legenda...)")
+            msg.imagem, msg.tipo_imagem = fotos[0]
+            msg.mais_imagens = fotos[1:]
+            msg.texto = " ".join(partes[1 + len(caminhos):])
+            print(f"({conversa.aviso_de_espera(msg) or 'processando...'})")
 
         for resposta in conversa.receber(msg):
             if isinstance(resposta, Imagem):
